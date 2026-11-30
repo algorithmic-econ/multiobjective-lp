@@ -22,7 +22,7 @@ PuLP name / class module / experiments `solver_type` / bindings-backed / constru
 |---|---|---|---|---|
 | `Greedy` | `greedy_solver.py` | `GREEDY` | no | — |
 | `Phragmen` | `phragmen.py` | `PHRAGMEN` | no | `increasing_scalings=False`, `kappa=1.0`, `bos_version=False`, `eps=1e-6` |
-| `PhragmenNative` | `phragmen_native.py` | — | yes | same as `Phragmen` |
+| `PhragmenNative` | `phragmen_native.py` | — | yes | same as `Phragmen` + `feasibility_backend="highs"`, `gurobi_library=None` |
 | `SummedObjectives` | `summed_objectives_lp_solver.py` | `SUMMING` | no | `use_gurobi=False` |
 | `MethodOfEqualSharesExponential` | `mes/mes_exponential.py` | `MES_EXPONENTIAL` | no | `budget_init` (required) |
 | `MethodOfEqualSharesConstrains` | `mes/mes_constrains.py` | `MES_CONSTRAINT` | yes | `cost_modification_base=1.007`, `max_iterations=200` |
@@ -52,11 +52,20 @@ All solvers follow PuLP's `LpSolver` contract:
   outside the binary PB shape — no objectives, non 0/1 variables, negative
   utilities or costs — with `PulpSolverError`.
 * **Lower-bound (`>=`) constraints**: supported by Greedy, Phragmen,
-  MES-Exponential and MES-Constrains; MES-Add1, MES-Utility, STV,
-  ExpandingApprovals and SolidCoalitionRefinement reject them with
+  PhragmenNative, MES-Exponential and MES-Constrains; MES-Add1, MES-Utility,
+  STV, ExpandingApprovals and SolidCoalitionRefinement reject them with
   `PulpSolverError` (they would ignore them and return a wrong answer).
-  PhragmenNative rejects them too (python FeasibilityChecker needs a CBC
-  solve per check); it honors all `<=`/`==` constraints like `lp.valid()`.
+* **PhragmenNative feasibility**: same answers as python `FeasibilityChecker`
+  (CBC) but in C++ — exact shortcuts + completion MIP via
+  `feasibility_backend`: `"highs"` (bundled, default) or `"gurobi"`
+  (libgurobi from `gurobi_library`, else `$GUROBI_HOME/{lib,bin}`, else the
+  `gurobipy` package; needs a full Gurobi license — the pip license is
+  rejected from the C API). Unusable Gurobi → `PulpSolverError` before
+  solving. Helpers in `native_feasibility.py` (reusable by future native
+  solvers). Gurobi tests are local only (no license in CI): marker
+  `gurobi`, deselected by default; run `poetry install --with gurobi &&
+  poetry run pytest -m gurobi` (solves skip without a usable license;
+  `MUOBLP_GUROBI_LIBRARY` overrides the library path).
 * **PhragmenNative**: C++ port of Phragmen, identical selection and rank
   order (bit-exact parity, ties broken by profile order in both).
 * **Known limitation**: those five also ignore upper-bound (`<=`) constraints

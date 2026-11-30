@@ -130,36 +130,6 @@ double weighted_utility(const Candidate& candidate,
   return total;
 }
 
-class FeasibilityChecker {
- public:
-  FeasibilityChecker(const std::vector<Constraint>& constraints, size_t m)
-      : constraints_(constraints), selected_(m, false) {}
-
-  // lp.valid() with `selected_` + `candidate` set to 1, rest 0
-  bool check(Index candidate) const {
-    for (const Constraint& constraint : constraints_) {
-      double value = constraint.constant;
-      for (const auto& [c, coef] : constraint.items) {
-        if (selected_[c] || c == candidate) {
-          value += coef;
-        }
-      }
-      const bool valid =
-          constraint.equality ? std::abs(value) <= 0 : value <= 0;
-      if (!valid) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  void select(Index candidate) { selected_[candidate] = true; }
-
- private:
-  const std::vector<Constraint>& constraints_;
-  std::vector<bool> selected_;
-};
-
 }  // namespace
 
 Result solve(const Input& input, const Options& options) {
@@ -175,7 +145,9 @@ Result solve(const Input& input, const Options& options) {
   const std::vector<double>& weights = input.weights;
   const size_t n = weights.size();
   const size_t m = input.profile.size();
-  FeasibilityChecker checker(input.constraints, m);
+  // GE + Gurobi: library / license / size errors raise here, before solving
+  feasibility::FeasibilityOracle checker(
+      input.constraints, std::max(input.n_columns, m), input.feasibility);
 
   // individually feasible candidates with non-negligible utility
   std::vector<Candidate> candidates;
@@ -393,6 +365,7 @@ Result solve(const Input& input, const Options& options) {
   }
 
   result.timed_out = deadline_passed();
+  result.feasibility_mismatches = checker.mismatches();
   return result;
 }
 

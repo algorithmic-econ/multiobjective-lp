@@ -19,8 +19,10 @@ from muoblpsolvers.election_solver import (
     molp_to_simple_election,
     validate_election_program,
 )
+from muoblpsolvers.native_feasibility import flatten_constraints
 from muoblpsolvers.phragmen import phragmen_cardinal
 
+from .test_native_feasibility import random_lb_problem, usable_gurobi_library
 from .test_phragmen_weights import build, random_spec
 
 
@@ -29,7 +31,7 @@ def selected(problem: MultiObjectiveLpProblem) -> list[str]:
 
 
 def python_rank(problem: MultiObjectiveLpProblem, **options) -> list[str]:
-    pb = validate_election_program(problem, allow_lower_bound=False)
+    pb = validate_election_program(problem, allow_lower_bound=True)
     election = molp_to_simple_election(problem, pb)
     for var in problem.variables():
         var.varValue = 0
@@ -39,19 +41,17 @@ def python_rank(problem: MultiObjectiveLpProblem, **options) -> list[str]:
 def native_rank(problem: MultiObjectiveLpProblem, **options) -> list[str]:
     from muoblpbindings import phragmen
 
-    pb = validate_election_program(problem, allow_lower_bound=False)
+    pb = validate_election_program(problem, allow_lower_bound=True)
     election = molp_to_simple_election(problem, pb)
-    rank, timed_out = phragmen(
+    rank, timed_out, mismatches = phragmen(
         list(election["voters"].items()),
         [(c, list(u.items())) for c, u in election["profile"].items()],
         election["candidates"],
-        [
-            (c.sense, c.constant, [(v.name, x) for v, x in c.items()])
-            for c in problem.constraints.values()
-        ],
+        flatten_constraints(problem),
         **options,
     )
     assert not timed_out
+    assert mismatches == 0
     return rank
 
 
@@ -151,11 +151,44 @@ def test_native_weighted_equals_shuffled_expansion(
     assert results[0] == results[1]
 
 
-def test_native_rejects_lower_bound(
+@pytest.mark.parametrize("utility_type", ["APPROVAL", "COST"])
+def test_native_lower_bound_fixture_equals_python(
+    pb_with_lb_factory: Callable[[str], MultiObjectiveLpProblem],
+    utility_type: str,
+):
+    expected = python_rank(pb_with_lb_factory(utility_type))
+    assert "_E" in expected  # forced by the GE constraint
+    problem = pb_with_lb_factory(utility_type)
+    problem.solve(PhragmenNativeSolver(msg=False))
+    assert problem.status == LpStatusOptimal
+    assert selected(problem) == sorted(expected)
+
+
+# python side: one CBC subprocess per feasibility check -> few seeds
+@pytest.mark.parametrize(
+    "backend", ["highs", pytest.param("gurobi", marks=pytest.mark.gurobi)]
+)
+@pytest.mark.parametrize("bos_version", [False, True])
+@pytest.mark.parametrize("kind", ["COST", "APPR"])
+@pytest.mark.parametrize("seed", range(20))
+def test_native_lower_bound_rank_equals_python(
+    seed, kind, bos_version, backend
+):
+    options = {"bos_version": bos_version}
+    native_options = {"feasibility_backend": backend}
+    if backend == "gurobi":
+        native_options["gurobi_library"] = usable_gurobi_library()
+    problem = random_lb_problem(seed, kind)
+    expected = python_rank(problem, **options)
+    assert native_rank(problem, **options, **native_options) == expected
+
+
+def test_native_solver_unknown_backend_raises(
     pb_with_lb_factory: Callable[[str], MultiObjectiveLpProblem],
 ):
-    with pytest.raises(PulpSolverError, match="lower-bound"):
-        pb_with_lb_factory("APPROVAL").solve(PhragmenNativeSolver(msg=False))
+    solver = PhragmenNativeSolver(msg=False, feasibility_backend="cbc")
+    with pytest.raises(PulpSolverError, match="feasibility_backend"):
+        pb_with_lb_factory("APPROVAL").solve(solver)
 
 
 def test_native_time_limit(
