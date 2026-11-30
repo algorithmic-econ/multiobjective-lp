@@ -14,6 +14,14 @@ by `experiments` for native analysis metrics.
 
 Build happens transparently on `poetry install` in `solvers`/`experiments`
 (path dep). No auto-rebuild on C++ edits — re-run install to rebuild.
+Persistent build dir `bindings/build/{wheel_tag}` (gitignored) → incremental
+rebuilds (local: clean ~40 s, incremental ~15 s).
+
+### HiGHS (GE feasibility MIP)
+`find_package(highs CONFIG)` (system / brew / conda) first, else CMake
+`FetchContent` of the pinned v1.16.0 release tarball (SHA256-checked), built
+static into the module. Fresh build needs network; sdist is not
+offline-installable. Only the `python` install component lands in the wheel.
 
 ### macOS broken-CommandLineTools workaround
 If bare `clang++` can't find `c++/v1` headers (broken CommandLineTools install):
@@ -59,12 +67,30 @@ this shape implicitly (no compile-time link to core):
 - `expanding_approvals(prob)`, `single_transferable_vote(prob)`,
   `solid_coalition_refinement(prob)`.
 - `phragmen(voters, profile, costs, constraints, *, increasing_scalings,
-  kappa, bos_version, eps, time_limit)` → `(rank, timed_out)` — 1:1 port of
-  solvers `phragmen_cardinal`, bit-exact parity (`-ffp-contract=off`). Ordered
-  list args (`voters` `[(id, w)]`, `profile` `[(cand, [(voter, u)])]`,
+  kappa, bos_version, eps, time_limit, feasibility_backend="highs",
+  gurobi_library=None)` → `(rank, timed_out, feasibility_mismatches)` — 1:1
+  port of solvers `phragmen_cardinal`, bit-exact parity (`-ffp-contract=off`).
+  Ordered list args (`voters` `[(id, w)]`, `profile` `[(cand, [(voter, u)])]`,
   `constraints` `[(sense, constant, [(var, coef)])]`) fix tie/sum order. Float
-  utilities OK. Feasibility = `lp.valid()` over LE (-1) / EQ (0) senses; GE →
-  `ValueError`. Core `src/phragmen.cpp` pybind-free, runs with GIL released.
+  utilities OK. Feasibility via `FeasibilityOracle` (below); constraint
+  variables outside `profile` = extra never-selected columns. Core
+  `src/phragmen.cpp` pybind-free, runs with GIL released.
+- `FeasibilityOracle(constraints, candidates, *, backend="highs",
+  gurobi_library=None, shortcuts=True)` — `check(c)` / `select(c)`, mirrors
+  solvers `FeasibilityChecker`. No GE (sense 1) row → strict `lp.valid()` of
+  selected + c. GE → exists 0/1 completion with selected + c = 1 (rows
+  without variables dropped, as python). Exact shortcuts first (LE/EQ
+  prefilter on nonneg rows, verified-witness pool incl. witness + c
+  extension over c's rows, greedy repair + verify),
+  then completion MIP: HiGHS (bundled; presolve off, 1 thread) or Gurobi
+  (`libgurobi` dlopen'ed at runtime, no build dependency; env per oracle;
+  library / license / size-limit errors raise in ctor, before any solve).
+  MIP witness rounded + rechecked exactly (tol `1e-9·max(1,|rhs|)`); mismatch
+  → re-solve with tightest tolerances (counted in `mismatches`), 2nd mismatch
+  → `RuntimeError`. Reusable C++ target `feasibility`
+  (`src/feasibility/`) for future native solvers. Note: the pip `gurobipy`
+  license is rejected from the C API ("PIP license can only be used from
+  gurobipy interface") — Gurobi backend needs a full (e.g. academic) license.
 - `metrics.SolvedInstance(prob)` — opaque snapshot of solved problem;
   ro props `num_voters`, `num_candidates`, `total_weight`.
 - `metrics.exclusion_ratio(instance)` — weighted fraction of voters with
