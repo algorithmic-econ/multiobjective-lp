@@ -8,24 +8,23 @@
 #include <utility>
 #include <vector>
 
+#include "feasibility/oracle.hpp"
+
 namespace phragmen {
 
-using Index = uint32_t;
-
-// pulp LpConstraint: value = constant + sum(coef * x) over items (pulp
-// order); LE valid iff value <= 0, EQ valid iff |value| <= 0 (lp.valid()).
-struct Constraint {
-  bool equality;
-  double constant;
-  std::vector<std::pair<Index, double>> items;  // (candidate, coef)
-};
+using Index = feasibility::Index;
 
 struct Input {
   std::vector<double> weights;  // per voter
   // per candidate, in python `election["profile"]` order
   std::vector<double> costs;
   std::vector<std::vector<std::pair<Index, double>>> profile;  // (voter, u)
-  std::vector<Constraint> constraints;
+  // pulp constraints over columns: 0..m-1 = profile candidates, m.. =
+  // other PB variables (never selected, free in the GE completion MIP).
+  // No GE -> lp.valid() (strict); GE -> completion feasibility.
+  std::vector<feasibility::Row> constraints;
+  size_t n_columns = 0;  // >= profile.size()
+  feasibility::BackendConfig feasibility;
 };
 
 struct Options {
@@ -39,6 +38,7 @@ struct Options {
 struct Result {
   std::vector<Index> rank;  // candidate indices, selection order
   bool timed_out = false;
+  int feasibility_mismatches = 0;  // MIP witness re-solves (warn)
 };
 
 Result solve(const Input& input, const Options& options);

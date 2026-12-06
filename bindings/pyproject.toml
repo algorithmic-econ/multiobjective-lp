@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "muoblpbindings"
-version = "0.0.23"
+version = "0.0.24"
 readme = "README.md"
 authors = [
   { name = "Piotr Skowron", email = "p.skowron@mimuw.edu.pl" },
@@ -15,6 +15,10 @@ requires-python = ">=3.13"
 [tool.scikit-build]
 wheel.expand-macos-universal-tags = true
 minimum-version = "build-system.requires"
+# persistent build dir: incremental rebuilds (HiGHS compiled once)
+build-dir = "build/{wheel_tag}"
+install.components = ["python"]
+sdist.exclude = ["build"]
 
 [tool.cibuildwheel]
 build-frontend = "build[uv]"

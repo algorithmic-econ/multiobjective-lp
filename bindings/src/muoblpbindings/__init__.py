@@ -5,6 +5,7 @@ from .muoblpbindings import (
     single_transferable_vote,
     solid_coalition_refinement,
     phragmen,
+    FeasibilityOracle,
 )
 
 __all__ = [
@@ -14,4 +15,5 @@ __all__ = [
     "single_transferable_vote",
     "solid_coalition_refinement",
     "phragmen",
+    "FeasibilityOracle",
 ]
