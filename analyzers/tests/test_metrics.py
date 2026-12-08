@@ -8,6 +8,7 @@ from muoblpanalyzers.metric import Metric
 from muoblpanalyzers.metrics import (
     PYTHON_STRATEGIES,
     avg_satisfaction,
+    avg_score_satisfaction,
     ejr_plus,
     exclusion_ratio,
     get_metric_strategy,
@@ -54,6 +55,40 @@ def test_sum_objectives():
 )
 def test_avg_satisfaction(factory, expected):
     assert avg_satisfaction(factory()) == {"avg_satisfaction": expected}
+
+
+@pytest.mark.parametrize(
+    ("factory", "expected"),
+    [
+        # p1 sel: (v1 100 + v2 100) / cost 100 = 2 -> 2 / 2
+        (make_tiny_problem, 1.0),
+        # p1 sel: (v1 100 + v2 100) / cost 100 = 2 -> 2 / 4
+        (make_ejr_violation_problem, 0.5),
+        # nothing selected
+        (make_all_excluded_problem, 0),
+    ],
+)
+def test_avg_score_satisfaction(factory, expected):
+    assert avg_score_satisfaction(factory()) == {
+        "avg_score_satisfaction": expected
+    }
+
+
+def test_avg_score_satisfaction_objective_only_selected_raises():
+    # p3 selected, appears in objectives only -> no PB cost
+    problem = make_objective_only_variable_problem()
+    with pytest.raises(ValueError, match="p3 has no PB cost"):
+        avg_score_satisfaction(problem)
+
+
+def test_avg_score_satisfaction_zero_cost_selected_raises():
+    # tiny w/ cost[p1] (selected) 100 -> 0
+    problem = make_tiny_problem()
+    pb = problem.constraints["pb_constraint"]
+    p1 = next(var for var in pb if var.name == "p1")
+    pb.expr[p1] = 0  # `0 * p1` would drop p1 from the constraint
+    with pytest.raises(ValueError, match="p1 has PB cost 0"):
+        avg_score_satisfaction(problem)
 
 
 def test_exclusion_ratio_no_excluded_voters():
@@ -126,21 +161,27 @@ def test_weighted_metrics(factory):
     #   exclusion: b -> 1/4; sum: 3*100 + 0 = 300
     #   ejr p2: b sat 0, k=1: 0 >= 1/4*250 - 100 = -37.5 -> ok
     #   avg_satisfaction: 300 / 4 = 75
-    # (ignoring a's weight: 1/2, 100, 1, 50)
+    #   avg_score_satisfaction: 3*100 / cost[p1] 100 = 3 -> 3 / 4
+    # (ignoring a's weight: 1/2, 100, 1, 50, 0.5)
     problem = factory()
     assert exclusion_ratio(problem) == {"exclusion_ratio": 0.25}
     assert sum_objectives(problem) == {"sum": 300}
     assert ejr_plus(problem) == {"ejr_plus": 0}
     assert avg_satisfaction(problem) == {"avg_satisfaction": 75}
+    assert avg_score_satisfaction(problem) == {"avg_score_satisfaction": 0.75}
 
 
 def test_fractional_weights():
     # weights 3, 2.5, 0.5 (total 6); T_v2 (w 2.5) is the only excluded
     # sum: 3*100 + 2.5*0 + 0.5*100 = 350; avg: 350 / 6
+    # score: p1 sel (3*100 + 0.5*100) / cost 100 = 3.5 -> 3.5 / 6
     problem = make_weighted_objectives_problem()
     assert exclusion_ratio(problem) == {"exclusion_ratio": 2.5 / 6}
     assert sum_objectives(problem) == {"sum": 350}
     assert avg_satisfaction(problem) == {"avg_satisfaction": 350 / 6}
+    assert avg_score_satisfaction(problem) == {
+        "avg_score_satisfaction": 3.5 / 6
+    }
     assert ejr_plus(problem) == {"ejr_plus": 0}
 
 
@@ -168,6 +209,7 @@ def test_invalid_weight_rejected(weight):
         sum_objectives,
         ejr_plus,
         avg_satisfaction,
+        avg_score_satisfaction,
     ):
         with pytest.raises(ValueError, match="Objective b has invalid"):
             metric(problem)
@@ -197,6 +239,7 @@ def test_unnamed_or_missing_weight_defaults_to_one():
         (Metric.INSTANCE_SIZE, instance_size),
         (Metric.TOTAL_COST, total_cost),
         (Metric.AVG_SATISFACTION, avg_satisfaction),
+        (Metric.AVG_SCORE_SATISFACTION, avg_score_satisfaction),
     ],
 )
 def test_get_metric_strategy_dispatch(metric, expected):

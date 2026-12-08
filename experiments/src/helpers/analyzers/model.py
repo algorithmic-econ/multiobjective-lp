@@ -36,6 +36,7 @@ class AnalyzerResult(StrictModel):
     INSTANCE_SIZE: dict[str, Any] | None = None
     TOTAL_COST: dict[str, Any] | None = None
     AVG_SATISFACTION: dict[str, Any] | None = None
+    AVG_SCORE_SATISFACTION: dict[str, Any] | None = None
     EXCLUSION_RATIO_NATIVE: dict[str, Any] | None = None
     EJR_PLUS_NATIVE: dict[str, Any] | None = None
 
