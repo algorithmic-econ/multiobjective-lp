@@ -82,6 +82,15 @@ def sum_objectives(problem: MultiObjectiveLpProblem) -> dict:
     }
 
 
+def avg_satisfaction(problem: MultiObjectiveLpProblem) -> dict:
+    # pabulib avg_satisfaction; n = total weight (not pabulib's voters w/
+    # >=1 positive utility)
+    return {
+        "avg_satisfaction": sum_objectives(problem)["sum"]
+        / _voter_count(problem),
+    }
+
+
 def total_cost(problem: MultiObjectiveLpProblem) -> dict:
     pb_constraint = validate_pb_constraint(problem)
     costs = {candidate.name: cost for candidate, cost in pb_constraint.items()}
@@ -156,4 +165,5 @@ PYTHON_STRATEGIES: dict[Metric, Callable[[MultiObjectiveLpProblem], dict]] = {
     Metric.CONSTRAINTS: invalid_constraints,
     Metric.INSTANCE_SIZE: instance_size,
     Metric.TOTAL_COST: total_cost,
+    Metric.AVG_SATISFACTION: avg_satisfaction,
 }

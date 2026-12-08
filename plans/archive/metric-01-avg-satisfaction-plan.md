@@ -21,6 +21,16 @@ Index: `plans/metrics-index.md`.
 - Python only. Native C++ twin = separate follow-up plan, only after the
   python metric is merged.
 
+## Decisions (session)
+- Separate `Metric.AVG_SATISFACTION` (not extra key on SUM_OBJECTIVES) →
+  goldens untouched. Impl reuses `sum_objectives` / `_voter_count`.
+- Shared cost helpers (`_pb_costs`, `_budget`, `_selected`) NOT added —
+  unused here; first cost-based plan (05/06) adds them.
+- Empty objectives → `ZeroDivisionError` (as `exclusion_ratio`).
+- Aggregator / `analysis_table` display out of scope.
+- New Metric ⇒ `AnalyzerResult` field in experiments `model.py` (enforced by
+  `test_every_metric_has_analyzer_result_field`).
+
 ## Model mapping (verified: `pabulib-analyzer2/utils.py:get_election`)
 - pabulib `e.profile[p][v]` = Cost_Sat utility = objective coef `voter[p]`
 - voter = objective; weight w_v = `objectives_weights.get(voter.name, 1)`

@@ -7,6 +7,7 @@ from muoblpanalyzers import native_metrics
 from muoblpanalyzers.metric import Metric
 from muoblpanalyzers.metrics import (
     PYTHON_STRATEGIES,
+    avg_satisfaction,
     ejr_plus,
     exclusion_ratio,
     get_metric_strategy,
@@ -18,7 +19,9 @@ from muoblpanalyzers.metrics import (
 )
 
 from .fixtures.problem_factories import (
+    make_all_excluded_problem,
     make_ejr_violation_problem,
+    make_objective_only_variable_problem,
     make_tiny_problem,
     make_weighted_objectives_problem,
     make_weighted_problem,
@@ -34,6 +37,23 @@ def test_total_cost():
 def test_sum_objectives():
     problem = make_tiny_problem()
     assert sum_objectives(problem) == {"sum": 200}
+
+
+@pytest.mark.parametrize(
+    ("factory", "expected"),
+    [
+        # v1 100 + v2 100 (p1 sel) / 2
+        (make_tiny_problem, 100),
+        # v1 100 + v2 100 + v3 0 + v4 0 (p2 unsel) / 4
+        (make_ejr_violation_problem, 50),
+        # nothing selected
+        (make_all_excluded_problem, 0),
+        # p1 10 + p3 7 (objective-only, sel) / 4
+        (make_objective_only_variable_problem, 4.25),
+    ],
+)
+def test_avg_satisfaction(factory, expected):
+    assert avg_satisfaction(factory()) == {"avg_satisfaction": expected}
 
 
 def test_exclusion_ratio_no_excluded_voters():
@@ -105,19 +125,22 @@ def test_weighted_metrics(factory):
     # a (p1 sel, 100) x3, b (p2 unsel) x1, B 250, cost[p2] 100:
     #   exclusion: b -> 1/4; sum: 3*100 + 0 = 300
     #   ejr p2: b sat 0, k=1: 0 >= 1/4*250 - 100 = -37.5 -> ok
-    # (ignoring a's weight: 1/2, 100, 1)
+    #   avg_satisfaction: 300 / 4 = 75
+    # (ignoring a's weight: 1/2, 100, 1, 50)
     problem = factory()
     assert exclusion_ratio(problem) == {"exclusion_ratio": 0.25}
     assert sum_objectives(problem) == {"sum": 300}
     assert ejr_plus(problem) == {"ejr_plus": 0}
+    assert avg_satisfaction(problem) == {"avg_satisfaction": 75}
 
 
 def test_fractional_weights():
     # weights 3, 2.5, 0.5 (total 6); T_v2 (w 2.5) is the only excluded
-    # sum: 3*100 + 2.5*0 + 0.5*100 = 350
+    # sum: 3*100 + 2.5*0 + 0.5*100 = 350; avg: 350 / 6
     problem = make_weighted_objectives_problem()
     assert exclusion_ratio(problem) == {"exclusion_ratio": 2.5 / 6}
     assert sum_objectives(problem) == {"sum": 350}
+    assert avg_satisfaction(problem) == {"avg_satisfaction": 350 / 6}
     assert ejr_plus(problem) == {"ejr_plus": 0}
 
 
@@ -140,7 +163,12 @@ def test_weight_counts_in_ejr_coalition():
 def test_invalid_weight_rejected(weight):
     problem = make_weighted_problem()
     problem.objectives_weights["b"] = weight
-    for metric in (exclusion_ratio, sum_objectives, ejr_plus):
+    for metric in (
+        exclusion_ratio,
+        sum_objectives,
+        ejr_plus,
+        avg_satisfaction,
+    ):
         with pytest.raises(ValueError, match="Objective b has invalid"):
             metric(problem)
     # weight-free metrics unaffected
@@ -168,6 +196,7 @@ def test_unnamed_or_missing_weight_defaults_to_one():
         (Metric.CONSTRAINTS, invalid_constraints),
         (Metric.INSTANCE_SIZE, instance_size),
         (Metric.TOTAL_COST, total_cost),
+        (Metric.AVG_SATISFACTION, avg_satisfaction),
     ],
 )
 def test_get_metric_strategy_dispatch(metric, expected):

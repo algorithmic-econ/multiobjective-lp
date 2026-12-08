@@ -9,6 +9,7 @@ class Metric(StrEnum):
     CONSTRAINTS = "CONSTRAINTS"
     INSTANCE_SIZE = "INSTANCE_SIZE"
     TOTAL_COST = "TOTAL_COST"
+    AVG_SATISFACTION = "AVG_SATISFACTION"
     # native (C++ bindings) twin of EXCLUSION_RATIO
     EXCLUSION_RATIO_NATIVE = "EXCLUSION_RATIO_NATIVE"
     # native (C++ bindings) twin of EJR_PLUS

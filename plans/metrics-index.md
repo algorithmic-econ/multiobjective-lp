@@ -20,7 +20,7 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
 | NN | Metric | Plan | Depends on | Done |
 |---|---|---|---|---|
 | 00 | Honor objective weights in existing metrics (prelim) | [metric-00-objective-weights-plan.md](archive/metric-00-objective-weights-plan.md) | — | [x] |
-| 01 | AVG_SATISFACTION | [metric-01-avg-satisfaction-plan.md](metric-01-avg-satisfaction-plan.md) | 00 | [ ] |
+| 01 | AVG_SATISFACTION | [metric-01-avg-satisfaction-plan.md](archive/metric-01-avg-satisfaction-plan.md) | 00 | [x] |
 | 02 | AVG_SCORE_SATISFACTION | [metric-02-avg-score-satisfaction-plan.md](metric-02-avg-score-satisfaction-plan.md) | 00 | [ ] |
 | 03 | AVG_CUMULATIVE_SATISFACTION | [metric-03-avg-cumulative-satisfaction-plan.md](metric-03-avg-cumulative-satisfaction-plan.md) | 00 | [ ] |
 | 04 | AVG_CUMULATIVE_SCORE_SATISFACTION | [metric-04-avg-cumulative-score-satisfaction-plan.md](metric-04-avg-cumulative-score-satisfaction-plan.md) | 00 | [ ] |
@@ -56,3 +56,8 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
   (`poetry lock`), `poetry install --all-extras` in analyzers to rebuild.
 - toolchain: Apple clang ≥16 (`std::format`); python 3.13/3.14 (= CI
   matrix). 3.15 fails: pinned `pydantic_core` has no cp315 wheel.
+- 01: every new `Metric` needs matching `AnalyzerResult` field in
+  `experiments/src/helpers/analyzers/model.py` (test enforces). Cost helpers
+  (`_pb_costs`/`_budget`/`_selected`) still NOT added → first cost metric.
+- experiments venv has no ruff: run `poetry run ruff check ../experiments`
+  from `analyzers/`.
