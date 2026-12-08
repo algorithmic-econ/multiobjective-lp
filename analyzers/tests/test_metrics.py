@@ -7,6 +7,7 @@ from muoblpanalyzers import native_metrics
 from muoblpanalyzers.metric import Metric
 from muoblpanalyzers.metrics import (
     PYTHON_STRATEGIES,
+    avg_cumulative_satisfaction,
     avg_satisfaction,
     avg_score_satisfaction,
     ejr_plus,
@@ -22,6 +23,7 @@ from muoblpanalyzers.metrics import (
 from .fixtures.problem_factories import (
     make_all_excluded_problem,
     make_ejr_violation_problem,
+    make_none_excluded_problem,
     make_objective_only_variable_problem,
     make_tiny_problem,
     make_weighted_objectives_problem,
@@ -89,6 +91,34 @@ def test_avg_score_satisfaction_zero_cost_selected_raises():
     pb.expr[p1] = 0  # `0 * p1` would drop p1 from the constraint
     with pytest.raises(ValueError, match="p1 has PB cost 0"):
         avg_score_satisfaction(problem)
+
+
+@pytest.mark.parametrize(
+    ("factory", "expected"),
+    [
+        # v1 100/100 + v2 100/300 (p1 sel, p2 unsel) / 2
+        (make_tiny_problem, (1 + 1 / 3) / 2),
+        # v1 10/10 + v2 20/50 + v3 30/60 (p1, p2 sel, p3 unsel) / 3
+        (make_none_excluded_problem, (1 + 0.4 + 0.5) / 3),
+        # nothing selected
+        (make_all_excluded_problem, 0),
+    ],
+)
+def test_avg_cumulative_satisfaction(factory, expected):
+    assert avg_cumulative_satisfaction(factory()) == {
+        "avg_cumulative_satisfaction": expected
+    }
+
+
+def test_avg_cumulative_satisfaction_empty_objective():
+    # weighted: a (w 3) 100/100, b (w 1) 0/100; + empty e (w 2): sum of
+    # coefs 0 -> contributes 0, weight kept in n: (3*1 + 0 + 0) / 6
+    problem = make_weighted_problem()
+    problem.objectives.append(LpAffineExpression(name="e"))
+    problem.objectives_weights["e"] = 2
+    assert avg_cumulative_satisfaction(problem) == {
+        "avg_cumulative_satisfaction": 0.5
+    }
 
 
 def test_exclusion_ratio_no_excluded_voters():
@@ -162,6 +192,7 @@ def test_weighted_metrics(factory):
     #   ejr p2: b sat 0, k=1: 0 >= 1/4*250 - 100 = -37.5 -> ok
     #   avg_satisfaction: 300 / 4 = 75
     #   avg_score_satisfaction: 3*100 / cost[p1] 100 = 3 -> 3 / 4
+    #   avg_cumulative: (3*100/100 + 0/100) / 4 = 0.75
     # (ignoring a's weight: 1/2, 100, 1, 50, 0.5)
     problem = factory()
     assert exclusion_ratio(problem) == {"exclusion_ratio": 0.25}
@@ -169,18 +200,25 @@ def test_weighted_metrics(factory):
     assert ejr_plus(problem) == {"ejr_plus": 0}
     assert avg_satisfaction(problem) == {"avg_satisfaction": 75}
     assert avg_score_satisfaction(problem) == {"avg_score_satisfaction": 0.75}
+    assert avg_cumulative_satisfaction(problem) == {
+        "avg_cumulative_satisfaction": 0.75
+    }
 
 
 def test_fractional_weights():
     # weights 3, 2.5, 0.5 (total 6); T_v2 (w 2.5) is the only excluded
     # sum: 3*100 + 2.5*0 + 0.5*100 = 350; avg: 350 / 6
     # score: p1 sel (3*100 + 0.5*100) / cost 100 = 3.5 -> 3.5 / 6
+    # avg_cumulative: (3*100/100 + 2.5*0/200 + 0.5*100/300) / 6
     problem = make_weighted_objectives_problem()
     assert exclusion_ratio(problem) == {"exclusion_ratio": 2.5 / 6}
     assert sum_objectives(problem) == {"sum": 350}
     assert avg_satisfaction(problem) == {"avg_satisfaction": 350 / 6}
     assert avg_score_satisfaction(problem) == {
         "avg_score_satisfaction": 3.5 / 6
+    }
+    assert avg_cumulative_satisfaction(problem) == {
+        "avg_cumulative_satisfaction": (3 + 0.5 * (100 / 300)) / 6
     }
     assert ejr_plus(problem) == {"ejr_plus": 0}
 
@@ -210,6 +248,7 @@ def test_invalid_weight_rejected(weight):
         ejr_plus,
         avg_satisfaction,
         avg_score_satisfaction,
+        avg_cumulative_satisfaction,
     ):
         with pytest.raises(ValueError, match="Objective b has invalid"):
             metric(problem)
@@ -240,6 +279,7 @@ def test_unnamed_or_missing_weight_defaults_to_one():
         (Metric.TOTAL_COST, total_cost),
         (Metric.AVG_SATISFACTION, avg_satisfaction),
         (Metric.AVG_SCORE_SATISFACTION, avg_score_satisfaction),
+        (Metric.AVG_CUMULATIVE_SATISFACTION, avg_cumulative_satisfaction),
     ],
 )
 def test_get_metric_strategy_dispatch(metric, expected):
