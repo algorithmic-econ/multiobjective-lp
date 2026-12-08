@@ -62,6 +62,22 @@ def _voter_count(problem: MultiObjectiveLpProblem) -> float:
     return sum(_weight(problem, obj) for obj in problem.objectives)
 
 
+def _pb_costs(problem: MultiObjectiveLpProblem) -> dict[str, float]:
+    return {
+        candidate.name: cost
+        for candidate, cost in validate_pb_constraint(problem).items()
+    }
+
+
+def _selected(problem: MultiObjectiveLpProblem) -> set[str]:
+    # objective-only vars (in no constraint) are missing from variables()
+    variables = [
+        *problem.variables(),
+        *(var for obj in problem.objectives for var in obj),
+    ]
+    return {var.name for var in variables if var.value() == 1}
+
+
 def exclusion_ratio(problem: MultiObjectiveLpProblem) -> dict:
     zero_weight = sum(
         _weight(problem, obj) for obj in problem.objectives if obj.value() == 0
@@ -91,9 +107,33 @@ def avg_satisfaction(problem: MultiObjectiveLpProblem) -> dict:
     }
 
 
+def avg_score_satisfaction(problem: MultiObjectiveLpProblem) -> dict:
+    # pabulib avg_score_satisfaction: Σ_{p sel} Σ_v w·u_pv / cost_p / n.
+    # Meaningful only for cost-based utilities (LP has no utility-mode info)
+    costs = _pb_costs(problem)
+    selected = _selected(problem)
+    for name in sorted(selected):
+        if name not in costs:
+            raise ValueError(f"Selected variable {name} has no PB cost")
+        if costs[name] == 0:
+            raise ValueError(f"Selected variable {name} has PB cost 0")
+    # PB-constraint order -> deterministic float summation
+    score = {name: 0.0 for name in costs if name in selected}
+    for voter in problem.objectives:
+        weight = _weight(problem, voter)
+        for var, utility in voter.items():
+            if var.name in score:
+                score[var.name] += weight * utility
+    return {
+        "avg_score_satisfaction": sum(
+            score[name] / costs[name] for name in score
+        )
+        / _voter_count(problem),
+    }
+
+
 def total_cost(problem: MultiObjectiveLpProblem) -> dict:
-    pb_constraint = validate_pb_constraint(problem)
-    costs = {candidate.name: cost for candidate, cost in pb_constraint.items()}
+    costs = _pb_costs(problem)
     selected = [v for v in problem.variables() if v.value() == 1.0]
     return {
         "total_cost": sum(costs[c.name] for c in selected),
@@ -166,4 +206,5 @@ PYTHON_STRATEGIES: dict[Metric, Callable[[MultiObjectiveLpProblem], dict]] = {
     Metric.INSTANCE_SIZE: instance_size,
     Metric.TOTAL_COST: total_cost,
     Metric.AVG_SATISFACTION: avg_satisfaction,
+    Metric.AVG_SCORE_SATISFACTION: avg_score_satisfaction,
 }

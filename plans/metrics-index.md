@@ -21,7 +21,7 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
 |---|---|---|---|---|
 | 00 | Honor objective weights in existing metrics (prelim) | [metric-00-objective-weights-plan.md](archive/metric-00-objective-weights-plan.md) | — | [x] |
 | 01 | AVG_SATISFACTION | [metric-01-avg-satisfaction-plan.md](archive/metric-01-avg-satisfaction-plan.md) | 00 | [x] |
-| 02 | AVG_SCORE_SATISFACTION | [metric-02-avg-score-satisfaction-plan.md](metric-02-avg-score-satisfaction-plan.md) | 00 | [ ] |
+| 02 | AVG_SCORE_SATISFACTION | [metric-02-avg-score-satisfaction-plan.md](archive/metric-02-avg-score-satisfaction-plan.md) | 00 | [x] |
 | 03 | AVG_CUMULATIVE_SATISFACTION | [metric-03-avg-cumulative-satisfaction-plan.md](metric-03-avg-cumulative-satisfaction-plan.md) | 00 | [ ] |
 | 04 | AVG_CUMULATIVE_SCORE_SATISFACTION | [metric-04-avg-cumulative-score-satisfaction-plan.md](metric-04-avg-cumulative-score-satisfaction-plan.md) | 00 | [ ] |
 | 05 | AVG_COST | [metric-05-avg-cost-plan.md](metric-05-avg-cost-plan.md) | 00 | [ ] |
@@ -61,3 +61,6 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
   (`_pb_costs`/`_budget`/`_selected`) still NOT added → first cost metric.
 - experiments venv has no ruff: run `poetry run ruff check ../experiments`
   from `analyzers/`.
+- 02: cost helpers added: `_pb_costs(problem)` (name → PB coef),
+  `_selected(problem)` (names, incl. objective-only vars). Selected var w/o
+  PB cost or cost 0 → `ValueError` naming var. `_budget` still NOT added.

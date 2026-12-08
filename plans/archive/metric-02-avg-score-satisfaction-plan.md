@@ -21,6 +21,18 @@ Index: `plans/metrics-index.md`.
 - Python only. Native C++ twin = separate follow-up plan, only after the
   python metric is merged.
 
+## Decisions (session)
+- Computed regardless of utility mode; comment notes meaningful only for
+  cost-based utilities (LP has no utility-mode info).
+- Selected var w/ PB cost 0 → `ValueError` naming var.
+- Selected objective-only var (no PB cost) → `ValueError` naming var
+  (global rule, cost metrics).
+- Helpers added: `_pb_costs` (via `validate_pb_constraint`), `_selected`
+  (value()==1 over `variables()` + objective vars). `_budget` NOT added
+  (unused). `total_cost` now uses `_pb_costs` (behaviour-preserving).
+- Per-project scores summed in PB-constraint order (deterministic floats).
+- Raw float, no ×1000. New `AnalyzerResult` field in experiments.
+
 ## Model mapping (verified: `pabulib-analyzer2/utils.py:get_election`)
 - pabulib `e.profile[p][v]` = Cost_Sat utility = objective coef `voter[p]`
 - voter = objective; weight w_v = `objectives_weights.get(voter.name, 1)`
