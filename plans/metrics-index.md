@@ -25,7 +25,7 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
 | 03 | AVG_CUMULATIVE_SATISFACTION | [metric-03-avg-cumulative-satisfaction-plan.md](archive/metric-03-avg-cumulative-satisfaction-plan.md) | 00 | [x] |
 | 04 | AVG_CUMULATIVE_SCORE_SATISFACTION | [metric-04-avg-cumulative-score-satisfaction-plan.md](archive/metric-04-avg-cumulative-score-satisfaction-plan.md) | 00 | [x] |
 | 05 | AVG_COST | [metric-05-avg-cost-plan.md](archive/metric-05-avg-cost-plan.md) | 00 | [x] |
-| 06 | BUDGET_EXHAUSTION | [metric-06-budget-exhaustion-plan.md](metric-06-budget-exhaustion-plan.md) | 00 | [ ] |
+| 06 | BUDGET_EXHAUSTION | [metric-06-budget-exhaustion-plan.md](archive/metric-06-budget-exhaustion-plan.md) | 00 | [x] |
 | 07 | EJR+ strict (up_to_one=False) | [metric-07-ejr-plus-strict-plan.md](metric-07-ejr-plus-strict-plan.md) | 00 | [ ] |
 | 08 | EJR+ up to best | [metric-08-ejr-plus-up-to-best-plan.md](metric-08-ejr-plus-up-to-best-plan.md) | 00, 07 | [ ] |
 | 09 | EJR_PLUS_DEGREE | [metric-09-ejr-plus-degree-plan.md](metric-09-ejr-plus-degree-plan.md) | 00 | [ ] |
@@ -76,3 +76,5 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
   always. Python metrics' weighted cases go in `test_weighted_metrics` /
   `test_fractional_weights`; weight-free metrics also go in
   `test_invalid_weight_rejected`'s "unaffected" block.
+- 06: `_budget(problem)` added (= `abs(PB constant)`, no 0-check; caller
+  decides — budget_exhaustion raises on 0). Reuse in EJR+ variants.

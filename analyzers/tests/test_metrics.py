@@ -12,6 +12,7 @@ from muoblpanalyzers.metrics import (
     avg_cumulative_score_satisfaction,
     avg_satisfaction,
     avg_score_satisfaction,
+    budget_exhaustion,
     ejr_plus,
     exclusion_ratio,
     get_metric_strategy,
@@ -225,6 +226,53 @@ def test_avg_cost_zero_cost_selected():
     assert avg_cost(problem) == {"avg_cost": 10.0}
 
 
+@pytest.mark.parametrize(
+    ("factory", "expected"),
+    [
+        # p1 sel (100) / B 250
+        (make_tiny_problem, 0.4),
+        # p1 sel (100), p2 unsel / B 250
+        (make_ejr_violation_problem, 0.4),
+        # p1 10 + p2 20 (p3 unsel) / B 100
+        (make_none_excluded_problem, 0.3),
+        # PB = total_budget: p1 10 + p3 30 / B 100
+        (make_multi_constraint_problem, 0.4),
+    ],
+)
+def test_budget_exhaustion(factory, expected):
+    assert budget_exhaustion(factory()) == {"budget_exhaustion": expected}
+
+
+def test_budget_exhaustion_no_selection():
+    # nothing selected -> 0 / 250, plain float
+    result = budget_exhaustion(make_all_excluded_problem())
+    assert result == {"budget_exhaustion": 0.0}
+    assert type(result["budget_exhaustion"]) is float
+
+
+def test_budget_exhaustion_objective_only_selected_raises():
+    # p3 selected, appears in objectives only -> no PB cost
+    problem = make_objective_only_variable_problem()
+    with pytest.raises(ValueError, match="p3 has no PB cost"):
+        budget_exhaustion(problem)
+
+
+def test_budget_exhaustion_zero_budget_raises():
+    problem = make_tiny_problem()
+    problem.constraints["pb_constraint"].constant = 0
+    with pytest.raises(ValueError, match="PB constraint has budget 0"):
+        budget_exhaustion(problem)
+
+
+def test_budget_exhaustion_zero_cost_selected():
+    # none_excluded w/ cost[p1] (selected) 10 -> 0: (0 + p2 20) / 100
+    problem = make_none_excluded_problem()
+    pb = problem.constraints["pb_constraint"]
+    p1 = next(var for var in pb if var.name == "p1")
+    pb.expr[p1] = 0  # `0 * p1` would drop p1 from the constraint
+    assert budget_exhaustion(problem) == {"budget_exhaustion": 0.2}
+
+
 def test_exclusion_ratio_no_excluded_voters():
     # v1 = 100*1 = 100, v2 = 100*1 + 200*0 = 100 -> 0 of 2 objectives are 0.
     problem = make_tiny_problem()
@@ -299,7 +347,9 @@ def test_weighted_metrics(factory):
     #   avg_cumulative: (3*100/100 + 0/100) / 4 = 0.75
     #   avg_cumulative_score: (3*(100/100)/(100/100) + 0) / 4 = 0.75
     #   avg_cost: p1 sel, cost 100 / 1 = 100 (weight-free)
-    # (ignoring a's weight: 1/2, 100, 1, 50, 0.5, 0.5; avg_cost same)
+    #   budget_exhaustion: p1 100 / B 250 = 0.4 (weight-free)
+    # (ignoring a's weight: 1/2, 100, 1, 50, 0.5, 0.5; avg_cost, budget
+    # exhaustion same)
     problem = factory()
     assert exclusion_ratio(problem) == {"exclusion_ratio": 0.25}
     assert sum_objectives(problem) == {"sum": 300}
@@ -313,6 +363,7 @@ def test_weighted_metrics(factory):
         "avg_cumulative_score_satisfaction": 0.75
     }
     assert avg_cost(problem) == {"avg_cost": 100.0}
+    assert budget_exhaustion(problem) == {"budget_exhaustion": 0.4}
 
 
 def test_fractional_weights():
@@ -323,6 +374,7 @@ def test_fractional_weights():
     # avg_cumulative_score: cost p1 100, p2 200: T_v1 1, T_v2 0,
     #   T_v3 (100/100) / (100/100 + 200/200) = 0.5 -> (3*1 + 0.5*0.5) / 6
     # avg_cost: p1 sel, cost 100 / 1 (weight-free)
+    # budget_exhaustion: p1 100 / B 250 (weight-free)
     problem = make_weighted_objectives_problem()
     assert exclusion_ratio(problem) == {"exclusion_ratio": 2.5 / 6}
     assert sum_objectives(problem) == {"sum": 350}
@@ -337,6 +389,7 @@ def test_fractional_weights():
         "avg_cumulative_score_satisfaction": 3.25 / 6
     }
     assert avg_cost(problem) == {"avg_cost": 100.0}
+    assert budget_exhaustion(problem) == {"budget_exhaustion": 0.4}
     assert ejr_plus(problem) == {"ejr_plus": 0}
 
 
@@ -374,6 +427,7 @@ def test_invalid_weight_rejected(weight):
     assert instance_size(problem) == {"size": 2}
     assert total_cost(problem) == {"total_cost": 100}
     assert avg_cost(problem) == {"avg_cost": 100.0}
+    assert budget_exhaustion(problem) == {"budget_exhaustion": 0.4}
 
 
 def test_unnamed_or_missing_weight_defaults_to_one():
@@ -404,6 +458,7 @@ def test_unnamed_or_missing_weight_defaults_to_one():
             avg_cumulative_score_satisfaction,
         ),
         (Metric.AVG_COST, avg_cost),
+        (Metric.BUDGET_EXHAUSTION, budget_exhaustion),
     ],
 )
 def test_get_metric_strategy_dispatch(metric, expected):

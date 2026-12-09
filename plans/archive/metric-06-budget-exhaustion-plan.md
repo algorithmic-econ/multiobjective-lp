@@ -67,9 +67,19 @@ pabulib `budget_exhaustion` (stats.py:169).
 - none_excluded: 30/100 = 0.3
 - all_excluded: 0
 
-## Unresolved questions
+## ~~Unresolved~~ questions
 - Own Metric vs extra key on `TOTAL_COST`?
+  - A: Own metric
 - B = 0 → error?
+  - A: Yes, raise error
+
+## Decisions (session)
+- Own Metric `BUDGET_EXHAUSTION` (not key on `TOTAL_COST`).
+- B = 0 → `ValueError("PB constraint has budget 0")`.
+- `_budget` helper added (abs PB constant); no 0-check in helper, caller
+  decides. `ejr_plus` untouched.
+- Selected var w/o PB cost → `ValueError`; cost 0 ok (like `avg_cost`).
+  Weight-free.
 
 ## Steps
 1. AskUserQuestion (unresolved questions); record decisions

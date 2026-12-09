@@ -69,6 +69,11 @@ def _pb_costs(problem: MultiObjectiveLpProblem) -> dict[str, float]:
     }
 
 
+def _budget(problem: MultiObjectiveLpProblem) -> float:
+    # PB rhs (= Σ district budgets); 0 not rejected here, caller decides
+    return abs(validate_pb_constraint(problem).constant)
+
+
 def _selected(problem: MultiObjectiveLpProblem) -> set[str]:
     # objective-only vars (in no constraint) are missing from variables()
     variables = [
@@ -204,6 +209,26 @@ def avg_cost(problem: MultiObjectiveLpProblem) -> dict:
     }
 
 
+def budget_exhaustion(problem: MultiObjectiveLpProblem) -> dict:
+    # pabulib budget_exhaustion: Σ_{p sel} cost_p / B. Voter weights
+    # irrelevant; cost 0 allowed
+    costs = _pb_costs(problem)
+    selected = _selected(problem)
+    for name in sorted(selected):
+        if name not in costs:
+            raise ValueError(f"Selected variable {name} has no PB cost")
+    budget = _budget(problem)
+    if budget == 0:
+        raise ValueError("PB constraint has budget 0")
+    # PB-constraint order -> deterministic float summation
+    return {
+        "budget_exhaustion": sum(
+            cost for name, cost in costs.items() if name in selected
+        )
+        / budget,
+    }
+
+
 def total_cost(problem: MultiObjectiveLpProblem) -> dict:
     costs = _pb_costs(problem)
     selected = [v for v in problem.variables() if v.value() == 1.0]
@@ -284,4 +309,5 @@ PYTHON_STRATEGIES: dict[Metric, Callable[[MultiObjectiveLpProblem], dict]] = {
         avg_cumulative_score_satisfaction
     ),
     Metric.AVG_COST: avg_cost,
+    Metric.BUDGET_EXHAUSTION: budget_exhaustion,
 }
