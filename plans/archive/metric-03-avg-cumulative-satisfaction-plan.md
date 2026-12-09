@@ -21,6 +21,16 @@ Index: `plans/metrics-index.md`.
 - Python only. Native C++ twin = separate follow-up plan, only after the
   python metric is merged.
 
+## Decisions (session)
+- Σcoef = 0 (empty objective) → contributes 0; weight stays in n
+  (`_voter_count`), not skipped.
+- Gained = Σ coef·x over `obj.items()`, max = `sum(obj.values())`; objective
+  constant ignored on both sides (not a project utility; pabulib objectives
+  have none). Per voter `w·(gained / max)`, sum / n.
+- Over ALL objectives (pabulib last-district bug not copied).
+- Cost helpers (`_pb_costs`/`_selected`) NOT added (unused; metric-02 adds).
+- Negative coefs not special-cased (Σcoef ≠ 0 → ratio as is).
+
 ## Model mapping (verified: `pabulib-analyzer2/utils.py:get_election`)
 - pabulib `e.profile[p][v]` = Cost_Sat utility = objective coef `voter[p]`
 - voter = objective; weight w_v = `objectives_weights.get(voter.name, 1)`

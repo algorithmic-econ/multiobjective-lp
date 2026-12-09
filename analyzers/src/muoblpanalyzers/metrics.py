@@ -132,6 +132,25 @@ def avg_score_satisfaction(problem: MultiObjectiveLpProblem) -> dict:
     }
 
 
+def avg_cumulative_satisfaction(problem: MultiObjectiveLpProblem) -> dict:
+    # pabulib avg_cumulative_satisfaction: w-weighted mean of each voter's
+    # share of max achievable utility (sum of coefs), over ALL objectives
+    # (pabulib reads only the last district's profile). Constant ignored
+    # (not a project utility). Sum of coefs 0 (empty objective) -> 0, its
+    # weight stays in n
+    total = 0.0
+    for obj in problem.objectives:
+        weight = _weight(problem, obj)
+        max_utility = sum(obj.values())
+        if max_utility == 0:
+            continue
+        gained = sum(
+            coef * cast(float, var.value()) for var, coef in obj.items()
+        )
+        total += weight * (gained / max_utility)
+    return {"avg_cumulative_satisfaction": total / _voter_count(problem)}
+
+
 def total_cost(problem: MultiObjectiveLpProblem) -> dict:
     costs = _pb_costs(problem)
     selected = [v for v in problem.variables() if v.value() == 1.0]
@@ -207,4 +226,5 @@ PYTHON_STRATEGIES: dict[Metric, Callable[[MultiObjectiveLpProblem], dict]] = {
     Metric.TOTAL_COST: total_cost,
     Metric.AVG_SATISFACTION: avg_satisfaction,
     Metric.AVG_SCORE_SATISFACTION: avg_score_satisfaction,
+    Metric.AVG_CUMULATIVE_SATISFACTION: avg_cumulative_satisfaction,
 }
