@@ -70,6 +70,16 @@ pabulib `avg_cumulative_score_satisfaction` (stats.py:52).
 - u/cost assumes cost-based utilities (same as metric-02) — ok?
 - Voter w/ Σ = 0: skip or count 0 (same as metric-03)?
 
+## Decisions (session)
+- Compute regardless of utility mode; comment: meaningful only for
+  cost-based utilities (LP has no utility-mode info) — as metric-02.
+- Voter w/ Σ_{p in obj} u/cost = 0 (e.g. empty obj) → contributes 0,
+  weight stays in n (`_voter_count`) — as metric-03.
+- ANY objective var (sel or not) w/o PB cost or cost 0 → `ValueError`
+  naming var (denominator needs all costs); checked in sorted-name order.
+- Over ALL objectives (leaked-`e` bug not copied); constant ignored.
+- pabulib `Σ u/(tot·cost)` = Σ_{sel} u/cost / Σ_{obj} u/cost (same).
+
 ## Steps
 1. AskUserQuestion (unresolved questions); record decisions
 2. `git checkout feat/pabulib-metrics-base && git pull && git checkout -b feat/metric-avg-cumulative-score-satisfaction`

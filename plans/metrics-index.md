@@ -23,7 +23,7 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
 | 01 | AVG_SATISFACTION | [metric-01-avg-satisfaction-plan.md](archive/metric-01-avg-satisfaction-plan.md) | 00 | [x] |
 | 02 | AVG_SCORE_SATISFACTION | [metric-02-avg-score-satisfaction-plan.md](archive/metric-02-avg-score-satisfaction-plan.md) | 00 | [x] |
 | 03 | AVG_CUMULATIVE_SATISFACTION | [metric-03-avg-cumulative-satisfaction-plan.md](archive/metric-03-avg-cumulative-satisfaction-plan.md) | 00 | [x] |
-| 04 | AVG_CUMULATIVE_SCORE_SATISFACTION | [metric-04-avg-cumulative-score-satisfaction-plan.md](metric-04-avg-cumulative-score-satisfaction-plan.md) | 00 | [ ] |
+| 04 | AVG_CUMULATIVE_SCORE_SATISFACTION | [metric-04-avg-cumulative-score-satisfaction-plan.md](archive/metric-04-avg-cumulative-score-satisfaction-plan.md) | 00 | [x] |
 | 05 | AVG_COST | [metric-05-avg-cost-plan.md](metric-05-avg-cost-plan.md) | 00 | [ ] |
 | 06 | BUDGET_EXHAUSTION | [metric-06-budget-exhaustion-plan.md](metric-06-budget-exhaustion-plan.md) | 00 | [ ] |
 | 07 | EJR+ strict (up_to_one=False) | [metric-07-ejr-plus-strict-plan.md](metric-07-ejr-plus-strict-plan.md) | 00 | [ ] |
@@ -66,3 +66,8 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
   PB cost or cost 0 → `ValueError` naming var. `_budget` still NOT added.
 - 03: per-voter share = Σcoef·x / Σcoef (`obj.items()`/`obj.values()`,
   constant ignored); Σcoef 0 → 0, weight kept in n. Reuse for 04.
+- 04: metric needing cost of UNselected vars too → validate every
+  objective var (sorted names) before computing, not only `_selected`;
+  msg `Variable {name} has no PB cost` / `has PB cost 0`. `EXPECTED_*`
+  dicts are in `test_native_metrics.py` (native only) → python-only
+  metrics don't touch them.

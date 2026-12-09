@@ -8,6 +8,7 @@ from muoblpanalyzers.metric import Metric
 from muoblpanalyzers.metrics import (
     PYTHON_STRATEGIES,
     avg_cumulative_satisfaction,
+    avg_cumulative_score_satisfaction,
     avg_satisfaction,
     avg_score_satisfaction,
     ejr_plus,
@@ -23,6 +24,7 @@ from muoblpanalyzers.metrics import (
 from .fixtures.problem_factories import (
     make_all_excluded_problem,
     make_ejr_violation_problem,
+    make_multi_constraint_problem,
     make_none_excluded_problem,
     make_objective_only_variable_problem,
     make_tiny_problem,
@@ -121,6 +123,67 @@ def test_avg_cumulative_satisfaction_empty_objective():
     }
 
 
+@pytest.mark.parametrize(
+    ("factory", "expected"),
+    [
+        # cost p1 100, p2 200 (p1 sel): v1 (100/100) / (100/100) = 1;
+        # v2 (100/100) / (100/100 + 200/200) = 0.5 -> (1 + 0.5) / 2
+        (make_tiny_problem, 0.75),
+        # v1, v2: p1 sel -> 1 each; v3, v4: p2 unsel -> 0 -> 2 / 4
+        (make_ejr_violation_problem, 0.5),
+        # nothing selected
+        (make_all_excluded_problem, 0),
+        # cost p1 10, p2 20, p3 30 (p1, p2 sel): v1 (10/10) / (10/10) = 1;
+        # v2 (20/20) / (20/20 + 30/30) = 0.5; v3 (1 + 1) / (1 + 1 + 1)
+        (make_none_excluded_problem, (1 + 0.5 + 2 / 3) / 3),
+        # PB = total_budget, cost p1..p5 10..50 (p1, p3 sel): v1 1; v2 0;
+        # v3 (5/30) / (5/30 + 5/40) = 4/7; v4 0;
+        # v5 (1/10) / (1/10 + 2/50) = 5/7; v6 0 -> (1 + 4/7 + 5/7) / 6
+        (make_multi_constraint_problem, (1 + 4 / 7 + 5 / 7) / 6),
+    ],
+)
+def test_avg_cumulative_score_satisfaction(factory, expected):
+    assert avg_cumulative_score_satisfaction(factory()) == {
+        "avg_cumulative_score_satisfaction": pytest.approx(expected)
+    }
+
+
+def test_avg_cumulative_score_satisfaction_empty_objective():
+    # weighted: a (w 3) 1, b (w 1) 0; + empty e (w 2): sum of scores 0 ->
+    # contributes 0, weight kept in n: (3*1 + 0 + 0) / 6
+    problem = make_weighted_problem()
+    problem.objectives.append(LpAffineExpression(name="e"))
+    problem.objectives_weights["e"] = 2
+    assert avg_cumulative_score_satisfaction(problem) == {
+        "avg_cumulative_score_satisfaction": 0.5
+    }
+
+
+def test_avg_cumulative_score_satisfaction_objective_only_raises():
+    # p3 (sel), p4 (unsel) in objectives only -> no PB cost; p3 first
+    problem = make_objective_only_variable_problem()
+    with pytest.raises(ValueError, match="Variable p3 has no PB cost"):
+        avg_cumulative_score_satisfaction(problem)
+    # give p3 a cost -> unselected p4 (denominator) still raises
+    pb = problem.constraints["pb_constraint"]
+    p3 = next(
+        var for obj in problem.objectives for var in obj if var.name == "p3"
+    )
+    pb.expr[p3] = 5
+    with pytest.raises(ValueError, match="Variable p4 has no PB cost"):
+        avg_cumulative_score_satisfaction(problem)
+
+
+@pytest.mark.parametrize("name", ["p1", "p2"])  # p1 sel, p2 unsel
+def test_avg_cumulative_score_satisfaction_zero_cost_raises(name):
+    problem = make_tiny_problem()
+    pb = problem.constraints["pb_constraint"]
+    var = next(var for var in pb if var.name == name)
+    pb.expr[var] = 0  # `0 * var` would drop var from the constraint
+    with pytest.raises(ValueError, match=f"Variable {name} has PB cost 0"):
+        avg_cumulative_score_satisfaction(problem)
+
+
 def test_exclusion_ratio_no_excluded_voters():
     # v1 = 100*1 = 100, v2 = 100*1 + 200*0 = 100 -> 0 of 2 objectives are 0.
     problem = make_tiny_problem()
@@ -193,7 +256,8 @@ def test_weighted_metrics(factory):
     #   avg_satisfaction: 300 / 4 = 75
     #   avg_score_satisfaction: 3*100 / cost[p1] 100 = 3 -> 3 / 4
     #   avg_cumulative: (3*100/100 + 0/100) / 4 = 0.75
-    # (ignoring a's weight: 1/2, 100, 1, 50, 0.5)
+    #   avg_cumulative_score: (3*(100/100)/(100/100) + 0) / 4 = 0.75
+    # (ignoring a's weight: 1/2, 100, 1, 50, 0.5, 0.5)
     problem = factory()
     assert exclusion_ratio(problem) == {"exclusion_ratio": 0.25}
     assert sum_objectives(problem) == {"sum": 300}
@@ -203,6 +267,9 @@ def test_weighted_metrics(factory):
     assert avg_cumulative_satisfaction(problem) == {
         "avg_cumulative_satisfaction": 0.75
     }
+    assert avg_cumulative_score_satisfaction(problem) == {
+        "avg_cumulative_score_satisfaction": 0.75
+    }
 
 
 def test_fractional_weights():
@@ -210,6 +277,8 @@ def test_fractional_weights():
     # sum: 3*100 + 2.5*0 + 0.5*100 = 350; avg: 350 / 6
     # score: p1 sel (3*100 + 0.5*100) / cost 100 = 3.5 -> 3.5 / 6
     # avg_cumulative: (3*100/100 + 2.5*0/200 + 0.5*100/300) / 6
+    # avg_cumulative_score: cost p1 100, p2 200: T_v1 1, T_v2 0,
+    #   T_v3 (100/100) / (100/100 + 200/200) = 0.5 -> (3*1 + 0.5*0.5) / 6
     problem = make_weighted_objectives_problem()
     assert exclusion_ratio(problem) == {"exclusion_ratio": 2.5 / 6}
     assert sum_objectives(problem) == {"sum": 350}
@@ -219,6 +288,9 @@ def test_fractional_weights():
     }
     assert avg_cumulative_satisfaction(problem) == {
         "avg_cumulative_satisfaction": (3 + 0.5 * (100 / 300)) / 6
+    }
+    assert avg_cumulative_score_satisfaction(problem) == {
+        "avg_cumulative_score_satisfaction": 3.25 / 6
     }
     assert ejr_plus(problem) == {"ejr_plus": 0}
 
@@ -249,6 +321,7 @@ def test_invalid_weight_rejected(weight):
         avg_satisfaction,
         avg_score_satisfaction,
         avg_cumulative_satisfaction,
+        avg_cumulative_score_satisfaction,
     ):
         with pytest.raises(ValueError, match="Objective b has invalid"):
             metric(problem)
@@ -280,6 +353,10 @@ def test_unnamed_or_missing_weight_defaults_to_one():
         (Metric.AVG_SATISFACTION, avg_satisfaction),
         (Metric.AVG_SCORE_SATISFACTION, avg_score_satisfaction),
         (Metric.AVG_CUMULATIVE_SATISFACTION, avg_cumulative_satisfaction),
+        (
+            Metric.AVG_CUMULATIVE_SCORE_SATISFACTION,
+            avg_cumulative_score_satisfaction,
+        ),
     ],
 )
 def test_get_metric_strategy_dispatch(metric, expected):

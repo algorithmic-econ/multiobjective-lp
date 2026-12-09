@@ -151,6 +151,40 @@ def avg_cumulative_satisfaction(problem: MultiObjectiveLpProblem) -> dict:
     return {"avg_cumulative_satisfaction": total / _voter_count(problem)}
 
 
+def avg_cumulative_score_satisfaction(
+    problem: MultiObjectiveLpProblem,
+) -> dict:
+    # pabulib avg_cumulative_score_satisfaction: w-weighted mean of each
+    # voter's share Σ_{p sel} u/cost / Σ_{p in obj} u/cost (pabulib's
+    # Σ u/(tot·cost) is the same). Meaningful only for cost-based utilities
+    # (LP has no utility-mode info). Over ALL objectives (pabulib reads only
+    # the last district's profile). Constant ignored; share sum 0 (empty
+    # objective) -> 0, its weight stays in n
+    costs = _pb_costs(problem)
+    # denominator needs the cost of every objective var, selected or not
+    names = {var.name for obj in problem.objectives for var in obj}
+    for name in sorted(names):
+        if name not in costs:
+            raise ValueError(f"Variable {name} has no PB cost")
+        if costs[name] == 0:
+            raise ValueError(f"Variable {name} has PB cost 0")
+    selected = _selected(problem)
+    total = 0.0
+    for obj in problem.objectives:
+        weight = _weight(problem, obj)
+        scores = {
+            var.name: coef / costs[var.name] for var, coef in obj.items()
+        }
+        max_score = sum(scores.values())
+        if max_score == 0:
+            continue
+        gained = sum(
+            score for name, score in scores.items() if name in selected
+        )
+        total += weight * (gained / max_score)
+    return {"avg_cumulative_score_satisfaction": total / _voter_count(problem)}
+
+
 def total_cost(problem: MultiObjectiveLpProblem) -> dict:
     costs = _pb_costs(problem)
     selected = [v for v in problem.variables() if v.value() == 1.0]
@@ -227,4 +261,7 @@ PYTHON_STRATEGIES: dict[Metric, Callable[[MultiObjectiveLpProblem], dict]] = {
     Metric.AVG_SATISFACTION: avg_satisfaction,
     Metric.AVG_SCORE_SATISFACTION: avg_score_satisfaction,
     Metric.AVG_CUMULATIVE_SATISFACTION: avg_cumulative_satisfaction,
+    Metric.AVG_CUMULATIVE_SCORE_SATISFACTION: (
+        avg_cumulative_score_satisfaction
+    ),
 }
