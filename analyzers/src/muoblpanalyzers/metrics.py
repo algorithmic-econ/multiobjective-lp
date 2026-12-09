@@ -185,6 +185,25 @@ def avg_cumulative_score_satisfaction(
     return {"avg_cumulative_score_satisfaction": total / _voter_count(problem)}
 
 
+def avg_cost(problem: MultiObjectiveLpProblem) -> dict:
+    # pabulib avg_cost: Σ_{p sel} cost_p / #sel; no selection -> 0.0.
+    # Voter weights irrelevant (mean over projects); cost 0 allowed
+    costs = _pb_costs(problem)
+    selected = _selected(problem)
+    for name in sorted(selected):
+        if name not in costs:
+            raise ValueError(f"Selected variable {name} has no PB cost")
+    if not selected:
+        return {"avg_cost": 0.0}
+    # PB-constraint order -> deterministic float summation
+    return {
+        "avg_cost": sum(
+            cost for name, cost in costs.items() if name in selected
+        )
+        / len(selected),
+    }
+
+
 def total_cost(problem: MultiObjectiveLpProblem) -> dict:
     costs = _pb_costs(problem)
     selected = [v for v in problem.variables() if v.value() == 1.0]
@@ -264,4 +283,5 @@ PYTHON_STRATEGIES: dict[Metric, Callable[[MultiObjectiveLpProblem], dict]] = {
     Metric.AVG_CUMULATIVE_SCORE_SATISFACTION: (
         avg_cumulative_score_satisfaction
     ),
+    Metric.AVG_COST: avg_cost,
 }

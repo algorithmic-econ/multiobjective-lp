@@ -7,6 +7,7 @@ from muoblpanalyzers import native_metrics
 from muoblpanalyzers.metric import Metric
 from muoblpanalyzers.metrics import (
     PYTHON_STRATEGIES,
+    avg_cost,
     avg_cumulative_satisfaction,
     avg_cumulative_score_satisfaction,
     avg_satisfaction,
@@ -184,6 +185,46 @@ def test_avg_cumulative_score_satisfaction_zero_cost_raises(name):
         avg_cumulative_score_satisfaction(problem)
 
 
+@pytest.mark.parametrize(
+    ("factory", "expected"),
+    [
+        # p1 sel (100) / 1
+        (make_tiny_problem, 100.0),
+        # p1 sel (100), p2 unsel / 1
+        (make_ejr_violation_problem, 100.0),
+        # p1 10 + p2 20 (p3 unsel) / 2
+        (make_none_excluded_problem, 15.0),
+        # PB = total_budget: p1 10 + p3 30 / 2
+        (make_multi_constraint_problem, 20.0),
+    ],
+)
+def test_avg_cost(factory, expected):
+    assert avg_cost(factory()) == {"avg_cost": expected}
+
+
+def test_avg_cost_no_selection():
+    # nothing selected -> 0.0 (pabulib), plain float
+    result = avg_cost(make_all_excluded_problem())
+    assert result == {"avg_cost": 0.0}
+    assert type(result["avg_cost"]) is float
+
+
+def test_avg_cost_objective_only_selected_raises():
+    # p3 selected, appears in objectives only -> no PB cost
+    problem = make_objective_only_variable_problem()
+    with pytest.raises(ValueError, match="p3 has no PB cost"):
+        avg_cost(problem)
+
+
+def test_avg_cost_zero_cost_selected():
+    # none_excluded w/ cost[p1] (selected) 10 -> 0: (0 + p2 20) / 2
+    problem = make_none_excluded_problem()
+    pb = problem.constraints["pb_constraint"]
+    p1 = next(var for var in pb if var.name == "p1")
+    pb.expr[p1] = 0  # `0 * p1` would drop p1 from the constraint
+    assert avg_cost(problem) == {"avg_cost": 10.0}
+
+
 def test_exclusion_ratio_no_excluded_voters():
     # v1 = 100*1 = 100, v2 = 100*1 + 200*0 = 100 -> 0 of 2 objectives are 0.
     problem = make_tiny_problem()
@@ -257,7 +298,8 @@ def test_weighted_metrics(factory):
     #   avg_score_satisfaction: 3*100 / cost[p1] 100 = 3 -> 3 / 4
     #   avg_cumulative: (3*100/100 + 0/100) / 4 = 0.75
     #   avg_cumulative_score: (3*(100/100)/(100/100) + 0) / 4 = 0.75
-    # (ignoring a's weight: 1/2, 100, 1, 50, 0.5, 0.5)
+    #   avg_cost: p1 sel, cost 100 / 1 = 100 (weight-free)
+    # (ignoring a's weight: 1/2, 100, 1, 50, 0.5, 0.5; avg_cost same)
     problem = factory()
     assert exclusion_ratio(problem) == {"exclusion_ratio": 0.25}
     assert sum_objectives(problem) == {"sum": 300}
@@ -270,6 +312,7 @@ def test_weighted_metrics(factory):
     assert avg_cumulative_score_satisfaction(problem) == {
         "avg_cumulative_score_satisfaction": 0.75
     }
+    assert avg_cost(problem) == {"avg_cost": 100.0}
 
 
 def test_fractional_weights():
@@ -279,6 +322,7 @@ def test_fractional_weights():
     # avg_cumulative: (3*100/100 + 2.5*0/200 + 0.5*100/300) / 6
     # avg_cumulative_score: cost p1 100, p2 200: T_v1 1, T_v2 0,
     #   T_v3 (100/100) / (100/100 + 200/200) = 0.5 -> (3*1 + 0.5*0.5) / 6
+    # avg_cost: p1 sel, cost 100 / 1 (weight-free)
     problem = make_weighted_objectives_problem()
     assert exclusion_ratio(problem) == {"exclusion_ratio": 2.5 / 6}
     assert sum_objectives(problem) == {"sum": 350}
@@ -292,6 +336,7 @@ def test_fractional_weights():
     assert avg_cumulative_score_satisfaction(problem) == {
         "avg_cumulative_score_satisfaction": 3.25 / 6
     }
+    assert avg_cost(problem) == {"avg_cost": 100.0}
     assert ejr_plus(problem) == {"ejr_plus": 0}
 
 
@@ -328,6 +373,7 @@ def test_invalid_weight_rejected(weight):
     # weight-free metrics unaffected
     assert instance_size(problem) == {"size": 2}
     assert total_cost(problem) == {"total_cost": 100}
+    assert avg_cost(problem) == {"avg_cost": 100.0}
 
 
 def test_unnamed_or_missing_weight_defaults_to_one():
@@ -357,6 +403,7 @@ def test_unnamed_or_missing_weight_defaults_to_one():
             Metric.AVG_CUMULATIVE_SCORE_SATISFACTION,
             avg_cumulative_score_satisfaction,
         ),
+        (Metric.AVG_COST, avg_cost),
     ],
 )
 def test_get_metric_strategy_dispatch(metric, expected):
