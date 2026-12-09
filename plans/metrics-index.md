@@ -24,7 +24,7 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
 | 02 | AVG_SCORE_SATISFACTION | [metric-02-avg-score-satisfaction-plan.md](archive/metric-02-avg-score-satisfaction-plan.md) | 00 | [x] |
 | 03 | AVG_CUMULATIVE_SATISFACTION | [metric-03-avg-cumulative-satisfaction-plan.md](archive/metric-03-avg-cumulative-satisfaction-plan.md) | 00 | [x] |
 | 04 | AVG_CUMULATIVE_SCORE_SATISFACTION | [metric-04-avg-cumulative-score-satisfaction-plan.md](archive/metric-04-avg-cumulative-score-satisfaction-plan.md) | 00 | [x] |
-| 05 | AVG_COST | [metric-05-avg-cost-plan.md](metric-05-avg-cost-plan.md) | 00 | [ ] |
+| 05 | AVG_COST | [metric-05-avg-cost-plan.md](archive/metric-05-avg-cost-plan.md) | 00 | [x] |
 | 06 | BUDGET_EXHAUSTION | [metric-06-budget-exhaustion-plan.md](metric-06-budget-exhaustion-plan.md) | 00 | [ ] |
 | 07 | EJR+ strict (up_to_one=False) | [metric-07-ejr-plus-strict-plan.md](metric-07-ejr-plus-strict-plan.md) | 00 | [ ] |
 | 08 | EJR+ up to best | [metric-08-ejr-plus-up-to-best-plan.md](metric-08-ejr-plus-up-to-best-plan.md) | 00, 07 | [ ] |
@@ -71,3 +71,8 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
   msg `Variable {name} has no PB cost` / `has PB cost 0`. `EXPECTED_*`
   dicts are in `test_native_metrics.py` (native only) → python-only
   metrics don't touch them.
+- 05: cost-0 rule is per-metric: only divide-by-cost metrics (02, 04)
+  reject cost 0; `avg_cost` accepts it. Missing PB cost → `ValueError`
+  always. Python metrics' weighted cases go in `test_weighted_metrics` /
+  `test_fractional_weights`; weight-free metrics also go in
+  `test_invalid_weight_rejected`'s "unaffected" block.

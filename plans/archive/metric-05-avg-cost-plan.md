@@ -21,6 +21,15 @@ Index: `plans/metrics-index.md`.
 - Python only. Native C++ twin = separate follow-up plan, only after the
   python metric is merged.
 
+## Decisions (session)
+- No selection → `0.0` (pabulib), plain float.
+- Selected var w/o PB cost (objective-only) → `ValueError` naming var
+  (global rule, cost metrics). PB cost 0 ok (averages in).
+- No voter weights (mean over selected projects).
+- Sum costs in PB-constraint order (like `avg_score_satisfaction`).
+- `EXPECTED_*` dicts are native-only → weighted cases added to
+  `test_weighted_metrics` / `test_fractional_weights` instead.
+
 ## Model mapping (verified: `pabulib-analyzer2/utils.py:get_election`)
 - pabulib `e.profile[p][v]` = Cost_Sat utility = objective coef `voter[p]`
 - voter = objective; weight w_v = `objectives_weights.get(voter.name, 1)`
@@ -65,7 +74,7 @@ pabulib `avg_cost` (stats.py:85).
 ## Tests
 - tiny: 100
 - none_excluded: (10+20)/2 = 15
-- all_excluded: no selection → see question
+- all_excluded: no selection → 0.0
 
 ## Unresolved questions
 - No selection → 0 (pabulib) or None/NaN?
