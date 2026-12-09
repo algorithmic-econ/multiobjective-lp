@@ -21,6 +21,16 @@ Index: `plans/metrics-index.md`.
 - Python only. Native C++ twin = separate follow-up plan, only after the
   python metric is merged.
 
+## Decisions (session, 2026-12-09)
+- Own `Metric.EJR_PLUS_STRICT` (inner key `ejr_plus_strict`); `EJR_PLUS`
+  output unchanged.
+- Cost fix (`_pb_costs`): goldens unchanged (verified: e2e pass; real LPs
+  use `int(project.cost)` in every constraint). Diff would → stop & ask.
+- Native has same last-wins cost bug (`solved_instance.cpp`
+  `candidate_costs[id]` over all constraints) → native follow-up.
+  Regression test python-only, not in `HANDCRAFTED_FACTORIES`.
+- `ejr_plus_strict` not exported in `__init__.py` (like 01-06).
+
 ## Model mapping (verified: `pabulib-analyzer2/utils.py:get_election`)
 - pabulib `e.profile[p][v]` = Cost_Sat utility = objective coef `voter[p]`
 - voter = objective; weight w_v = `objectives_weights.get(voter.name, 1)`
