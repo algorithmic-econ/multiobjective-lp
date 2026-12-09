@@ -40,6 +40,7 @@ class AnalyzerResult(StrictModel):
     AVG_CUMULATIVE_SATISFACTION: dict[str, Any] | None = None
     AVG_CUMULATIVE_SCORE_SATISFACTION: dict[str, Any] | None = None
     AVG_COST: dict[str, Any] | None = None
+    BUDGET_EXHAUSTION: dict[str, Any] | None = None
     EXCLUSION_RATIO_NATIVE: dict[str, Any] | None = None
     EJR_PLUS_NATIVE: dict[str, Any] | None = None
 
