@@ -71,9 +71,17 @@ pabulib `power_inequality` (stats.py:207).
 - ejr_violation: 5000, 5000, 0, 0 → m 2500 → (1+1+1+1)/4 = 1.0
 
 ## Unresolved questions
-- Weight term: u, u/cost (score), or approval indicator?
-- m = 0 (nothing selected) → 0 or None?
-- #approvers weighted (Σ w)?
+(answered, see Decisions (session))
+
+## Decisions (session)
+- power term = approval indicator: power_v = Σ_{p sel, p ∈ v} cost_p / A_p
+  (cost split equally among supporters; u·cost = cost² NOT copied)
+- m = 0 → `0.0`
+- A_p weighted = Σ w of objectives containing p
+- (orchestrator, not asked) approver = key presence `var in obj` (as EJR+);
+  selected var w/o approver ignored; selected var w/o PB cost → ValueError;
+  cost 0 ok
+- tests: tiny → 0 (powers 50, 50), ejr_violation → 1.0
 
 ## Steps
 1. AskUserQuestion (unresolved questions); record decisions

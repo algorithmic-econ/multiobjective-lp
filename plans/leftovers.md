@@ -558,3 +558,6 @@ CI (test.yml) notes for T07/future:
 
 ### From metric-09 (feat/metric-ejr-plus-degree, 2026-12-11)
 - Block-end eval (once per weighted voter) == expanded only if sat + cost ≥ 0 (degree ↓ in k). Negative utilities → expanded min would be at block start; not handled (no real data has negative coefs). No native twin.
+
+### From metric-10 (feat/metric-power-inequality, 2026-12-11)
+- Approver = key presence in objective → var w/ coef ≤ 0 still counts as approver (gets cost share). No real data has such coefs; revisit if negative utilities appear. No native twin.

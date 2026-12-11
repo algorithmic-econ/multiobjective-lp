@@ -29,7 +29,7 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
 | 07 | EJR+ strict (up_to_one=False) | [metric-07-ejr-plus-strict-plan.md](archive/metric-07-ejr-plus-strict-plan.md) | 00 | [x] |
 | 08 | EJR+ up to best | [metric-08-ejr-plus-up-to-best-plan.md](archive/metric-08-ejr-plus-up-to-best-plan.md) | 00, 07 | [x] |
 | 09 | EJR_PLUS_DEGREE | [metric-09-ejr-plus-degree-plan.md](archive/metric-09-ejr-plus-degree-plan.md) | 00 | [x] |
-| 10 | POWER_INEQUALITY | [metric-10-power-inequality-plan.md](metric-10-power-inequality-plan.md) | 00 | [ ] |
+| 10 | POWER_INEQUALITY | [metric-10-power-inequality-plan.md](archive/metric-10-power-inequality-plan.md) | 00 | [x] |
 | 11 | STRONG_EJR_PLUS | [metric-11-strong-ejr-plus-plan.md](metric-11-strong-ejr-plus-plan.md) | 00 | [ ] |
 | 12 | COMPARATIVE_EJR_PLUS | [metric-12-comparative-ejr-plus-plan.md](metric-12-comparative-ejr-plus-plan.md) | 00 | [ ] |
 
@@ -99,3 +99,7 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
   guard tested via monkeypatched `_pb_costs`. Inner `None` OK downstream:
   `exclude_none` dump keeps inner None (JSON null), analysis_table → nan,
   aggregator skips None.
+- 10: `power_inequality` power term = approval (cost_p / A_p, A_p = Σ w
+  of objectives containing p; user), NOT pabulib u·cost. m 0 → 0.0.
+  Approver = key presence (`var in obj`, as EJR+). Selected var w/o
+  approver ignored. Cross-check vs pabulib w/ util-1 mocks (68 seeds ok).

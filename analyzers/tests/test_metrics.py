@@ -23,6 +23,7 @@ from muoblpanalyzers.metrics import (
     get_metrics,
     instance_size,
     invalid_constraints,
+    power_inequality,
     sum_objectives,
     total_cost,
 )
@@ -559,6 +560,70 @@ def test_ejr_plus_degree_skips_dummy():
     assert ejr_plus_degree(problem) == {"ejr_plus_degree": 2.4}
 
 
+@pytest.mark.parametrize(
+    ("factory", "expected"),
+    [
+        # p1 sel ($100), approvers v1, v2 -> 50, 50 -> m 50 -> 0
+        (make_tiny_problem, 0.0),
+        # p1 ($100) split v1, v2 -> 50, 50, 0, 0, m 25 -> (1+1+1+1)/4
+        (make_ejr_violation_problem, 1.0),
+        # nothing selected -> m 0 -> 0.0
+        (make_all_excluded_problem, 0.0),
+        # p1 ($10) v1, v3 -> 5 each; p2 ($20) v2, v3 -> 10 each:
+        #   v1 5, v2 10, v3 15, m 10 -> (0.25 + 0 + 0.25) / 3
+        (make_none_excluded_problem, 0.5 / 3),
+        # costs from total_budget: p1 ($10) v1, v5 -> 5; p3 ($30) v3 -> 30;
+        #   m 40/6 -> x/m 0.75, 0, 4.5, 0, 0.75, 0
+        #   -> (0.0625 + 1 + 12.25 + 1 + 0.0625 + 1) / 6
+        (make_multi_constraint_problem, 15.375 / 6),
+        # tiny w/ p2_cap: p1 cost 100 (PB) -> 0
+        (make_non_pb_coef_problem, 0.0),
+        # all sel ($10 each), approver = key presence (neg coef too):
+        #   p1 a, b, e -> 10/3; p2 a, e -> 5; p3 e -> 10
+        #   a 25/3, b 10/3, c 0, d 0, e 55/3, m 6
+        #   -> (49 + 64 + 324 + 324 + 1369) / 324 / 5
+        (make_float_constant_problem, 2130 / 324 / 5),
+    ],
+)
+def test_power_inequality(factory, expected):
+    assert power_inequality(factory()) == {
+        "power_inequality": pytest.approx(expected)
+    }
+
+
+def test_power_inequality_objective_only_selected_raises():
+    problem = make_objective_only_variable_problem()
+    with pytest.raises(ValueError, match="Selected variable p3 has no PB"):
+        power_inequality(problem)
+
+
+def test_power_inequality_selected_without_approver_ignored():
+    # tiny w/o p1 in any objective: p1 sel but no approver -> m 0 -> 0.0
+    problem = make_tiny_problem()
+    for obj in problem.objectives:
+        del obj[next(var for var in obj if var.name == "p1")]
+    assert power_inequality(problem) == {"power_inequality": 0.0}
+    # + p2 selected (v2 only): v1 0, v2 200, m 100 -> (1 + 1) / 2
+    next(v for v in problem.variables() if v.name == "p2").setInitialValue(1)
+    assert power_inequality(problem) == {"power_inequality": 1.0}
+
+
+def test_power_inequality_zero_cost_selected():
+    # tiny w/ cost[p1] 0 -> all powers 0 -> m 0 -> 0.0
+    problem = make_tiny_problem()
+    pb = problem.constraints["pb_constraint"]
+    pb.expr[next(var for var in pb if var.name == "p1")] = 0
+    assert power_inequality(problem) == {"power_inequality": 0.0}
+
+
+def test_power_inequality_skips_dummy():
+    # `__dummy` (value None) not selected -> tiny's 0
+    problem = make_tiny_problem()
+    problem.fixObjective()
+    assert "__dummy" in {v.name for v in problem.variables()}
+    assert power_inequality(problem) == {"power_inequality": 0.0}
+
+
 # --- objective weights (w = multiplicity of identical voters) ----------
 
 
@@ -578,7 +643,9 @@ def test_weighted_metrics(factory):
     #   ejr strict p2: b sat 0, k=1: 0 >= 1/4*250 = 62.5 -> fail -> 1
     #   ejr up_to_best p2: b 0 + 100, k=1: 100 >= 62.5 -> ok -> 0
     #   ejr degree p2: b k=1: (0 + 100) / (1/4*250) = 1.6
-    # (ignoring a's weight: 1/2, 100, 1, 50, 0.5, 0.5, degree 0.8;
+    #   power: p1 ($100) A 3 -> a 100/3, b 0, m 25 -> x/m 4/3, 0
+    #     -> (3*(1/3)**2 + 1) / 4 = 1/3
+    # (ignoring a's weight: 1/2, 100, 1, 50, 0.5, 0.5, degree 0.8, power 1;
     # avg_cost, budget exhaustion same)
     problem = factory()
     assert exclusion_ratio(problem) == {"exclusion_ratio": 0.25}
@@ -597,6 +664,9 @@ def test_weighted_metrics(factory):
     assert ejr_plus_strict(problem) == {"ejr_plus_strict": 1}
     assert ejr_plus_up_to_best(problem) == {"ejr_plus_up_to_best": 0}
     assert ejr_plus_degree(problem) == {"ejr_plus_degree": pytest.approx(1.6)}
+    assert power_inequality(problem) == {
+        "power_inequality": pytest.approx(1 / 3)
+    }
 
 
 def test_fractional_weights():
@@ -613,6 +683,8 @@ def test_fractional_weights():
     #   T_v3 100 + 200 k=3: 300 >= 3/6*250 = 125 ok -> 0
     # ejr degree p2 ($200): T_v2 (0) k=2.5: 200 / 104.17 = 1.92;
     #   T_v3 (100) k=3: 300 / 125 = 2.4 -> 1.92
+    # power: p1 ($100) A 3 + 0.5 -> T_v1, T_v3 200/7, T_v2 0, m 50/3
+    #   -> x/m 12/7, 0 -> (3.5 * (5/7)**2 + 2.5) / 6 = 5/7
     problem = make_weighted_objectives_problem()
     assert exclusion_ratio(problem) == {"exclusion_ratio": 2.5 / 6}
     assert sum_objectives(problem) == {"sum": 350}
@@ -632,6 +704,9 @@ def test_fractional_weights():
     assert ejr_plus_strict(problem) == {"ejr_plus_strict": 1}
     assert ejr_plus_up_to_best(problem) == {"ejr_plus_up_to_best": 0}
     assert ejr_plus_degree(problem) == {"ejr_plus_degree": pytest.approx(1.92)}
+    assert power_inequality(problem) == {
+        "power_inequality": pytest.approx(5 / 7)
+    }
 
 
 def test_weight_counts_in_ejr_coalition():
@@ -686,6 +761,7 @@ def test_invalid_weight_rejected(weight):
         ejr_plus_strict,
         ejr_plus_up_to_best,
         ejr_plus_degree,
+        power_inequality,
         avg_satisfaction,
         avg_score_satisfaction,
         avg_cumulative_satisfaction,
@@ -732,6 +808,7 @@ def test_unnamed_or_missing_weight_defaults_to_one():
         (Metric.EJR_PLUS_STRICT, ejr_plus_strict),
         (Metric.EJR_PLUS_UP_TO_BEST, ejr_plus_up_to_best),
         (Metric.EJR_PLUS_DEGREE, ejr_plus_degree),
+        (Metric.POWER_INEQUALITY, power_inequality),
     ],
 )
 def test_get_metric_strategy_dispatch(metric, expected):

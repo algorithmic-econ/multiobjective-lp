@@ -371,6 +371,47 @@ def ejr_plus_degree(problem: MultiObjectiveLpProblem) -> dict:
     return {"ejr_plus_degree": lowest}
 
 
+def power_inequality(problem: MultiObjectiveLpProblem) -> dict:
+    # pabulib power_inequality w/ approval term (pabulib's u·cost = cost²
+    # under Cost_Sat): power_v = Σ_{p sel, p in v} cost_p / A_p, A_p = Σ w
+    # of objectives containing p (key presence, as EJR+). Result = w-weighted
+    # mean over ALL objectives of (power_v / m - 1)², m = w-weighted mean
+    # power; m 0 -> 0.0. Selected var w/o approver ignored; cost 0 ok
+    costs = _pb_costs(problem)
+    selected = _selected(problem)
+    for name in sorted(selected):
+        if name not in costs:
+            raise ValueError(f"Selected variable {name} has no PB cost")
+    weights = [_weight(problem, obj) for obj in problem.objectives]
+    approvers: dict[str, float] = {}
+    for obj, weight in zip(problem.objectives, weights, strict=True):
+        for var in obj:
+            if var.name in selected:
+                approvers[var.name] = approvers.get(var.name, 0.0) + weight
+    powers = [
+        sum(
+            costs[var.name] / approvers[var.name]
+            for var in obj
+            if var.name in selected
+        )
+        for obj in problem.objectives
+    ]
+    voter_count = _voter_count(problem)
+    mean = (
+        sum(w * power for w, power in zip(weights, powers, strict=True))
+        / voter_count
+    )
+    if mean == 0:
+        return {"power_inequality": 0.0}
+    return {
+        "power_inequality": sum(
+            w * (power / mean - 1) ** 2
+            for w, power in zip(weights, powers, strict=True)
+        )
+        / voter_count,
+    }
+
+
 PYTHON_STRATEGIES: dict[Metric, Callable[[MultiObjectiveLpProblem], dict]] = {
     Metric.EXCLUSION_RATIO: exclusion_ratio,
     Metric.SUM_OBJECTIVES: sum_objectives,
@@ -389,4 +430,5 @@ PYTHON_STRATEGIES: dict[Metric, Callable[[MultiObjectiveLpProblem], dict]] = {
     Metric.EJR_PLUS_STRICT: ejr_plus_strict,
     Metric.EJR_PLUS_UP_TO_BEST: ejr_plus_up_to_best,
     Metric.EJR_PLUS_DEGREE: ejr_plus_degree,
+    Metric.POWER_INEQUALITY: power_inequality,
 }
