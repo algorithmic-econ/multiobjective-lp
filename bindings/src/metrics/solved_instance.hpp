@@ -37,8 +37,8 @@ struct SolvedInstance {
   // ids [0, num_problem_candidates) come from prob.variables(), the rest
   // appear in objectives only
   size_t num_problem_candidates = 0;
-  // coef per candidate over all constraints, last write wins (mirrors the
-  // python ejr_plus); nullopt = candidate in no constraint
+  // coef per candidate in the unique PB constraint (mirrors python
+  // _pb_costs); nullopt = no unique PB constraint or candidate not in it
   std::vector<std::optional<double>> candidate_costs;
   // abs(constant) of the unique PB constraint (LE over all candidates);
   // nullopt -> budget_error says why, raised only by metrics needing it

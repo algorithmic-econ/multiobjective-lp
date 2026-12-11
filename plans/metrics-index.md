@@ -82,6 +82,6 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
   list[str]` (satisfaction aligned w/ `problem.objectives`; 08 passes
   sat + max unselected util). Costs only via `_pb_costs` (only when
   up_to_one); `__dummy` skipped; objective-only vars ignored (= native).
-  NATIVE `ejr_plus` still has last-wins cost bug (all constraints) →
-  fix in native follow-up (python fixed; differs only if a non-PB
-  constraint has other coefs — never in generated LPs).
+  NATIVE `ejr_plus` last-wins cost bug FIXED in bindings 0.0.25
+  (fix/native-ejr-plus-cost): costs from PB constraint only (= python);
+  `make_non_pb_coef_problem` now in `HANDCRAFTED_FACTORIES` (parity).

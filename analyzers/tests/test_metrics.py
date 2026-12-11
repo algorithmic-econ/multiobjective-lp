@@ -28,6 +28,7 @@ from .fixtures.problem_factories import (
     make_all_excluded_problem,
     make_ejr_violation_problem,
     make_multi_constraint_problem,
+    make_non_pb_coef_problem,
     make_none_excluded_problem,
     make_objective_only_variable_problem,
     make_tiny_problem,
@@ -358,14 +359,12 @@ def test_ejr_plus_strict(factory, expected):
 
 
 def test_ejr_plus_cost_from_pb_constraint_only():
-    # tiny + non-PB constraint w/ another coef for p2 (added after PB):
+    # non-PB constraint w/ another coef for p2 (added after PB):
     # cost must come from PB (200), not the last constraint (5)
     #   up_to_one: v2 100 >= 1/2*250 - 200 = -75 -> ok -> 0
     #   (last-wins bug: 100 >= 125 - 5 = 120 -> 1)
     #   strict: 100 >= 125 -> no -> 1 (cost-free)
-    problem = make_tiny_problem()
-    p2 = next(v for v in problem.variables() if v.name == "p2")
-    problem += 5 * p2 <= 5, "p2_cap"
+    problem = make_non_pb_coef_problem()
     assert ejr_plus(problem) == {"ejr_plus": 0}
     assert ejr_plus_strict(problem) == {"ejr_plus_strict": 1}
 
