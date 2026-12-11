@@ -18,6 +18,7 @@ class Metric(StrEnum):
     EJR_PLUS_STRICT = "EJR_PLUS_STRICT"
     EJR_PLUS_UP_TO_BEST = "EJR_PLUS_UP_TO_BEST"
     EJR_PLUS_DEGREE = "EJR_PLUS_DEGREE"
+    POWER_INEQUALITY = "POWER_INEQUALITY"
     # native (C++ bindings) twin of EXCLUSION_RATIO
     EXCLUSION_RATIO_NATIVE = "EXCLUSION_RATIO_NATIVE"
     # native (C++ bindings) twin of EJR_PLUS
