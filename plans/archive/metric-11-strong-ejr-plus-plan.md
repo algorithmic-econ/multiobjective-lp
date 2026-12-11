@@ -21,6 +21,17 @@ Index: `plans/metrics-index.md`.
 - Python only. Native C++ twin = separate follow-up plan, only after the
   python metric is merged.
 
+## Decisions (session)
+- `up_to_one` verbatim: True → c's share in voter pay (more removals →
+  fewer failures = weaker axiom); not inverted.
+- 2 Metrics: `STRONG_EJR_PLUS` (up_to_one, key `strong_ejr_plus`),
+  `STRONG_EJR_PLUS_STRICT` (key `strong_ejr_plus_strict`).
+- Weights: sat_map = Σ w·u, threshold B/Σw, removal −w·u (== expanded).
+- Runtime: verbatim, no perf work; measure on real waw LP → leftovers.
+- Own: cands = `variables()` unsel, no `__dummy`; selected w/o PB cost →
+  `ValueError`; u == 0 terms skipped; price_x inf if sat_map[x] ≤ 0 (no
+  div-by-0); budget 0 / cost 0 ok; neg coefs not handled.
+
 ## Model mapping (verified: `pabulib-analyzer2/utils.py:get_election`)
 - pabulib `e.profile[p][v]` = Cost_Sat utility = objective coef `voter[p]`
 - voter = objective; weight w_v = `objectives_weights.get(voter.name, 1)`

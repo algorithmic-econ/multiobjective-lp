@@ -412,6 +412,118 @@ def power_inequality(problem: MultiObjectiveLpProblem) -> dict:
     }
 
 
+def _strong_ejr_plus_violated(
+    voters: list[tuple[float, dict[str, float]]],
+    costs: dict[str, float],
+    extended: set[str],
+    candidate: str,
+    threshold: float,
+    up_to_one: bool,
+) -> bool:
+    # pabulib strong_ejr_plus_violation. Voters pay for x in W ∪ {c} in
+    # proportion to utility among active voters, at price per utility
+    # capped by c's; voters paying > B/n drop out (raising prices for the
+    # rest). Some active approvers of c left and nobody drops -> violated.
+    # c's own share in the pay only if up_to_one (verbatim pabulib). Weight
+    # w == w identical voters (same pay -> dropped together). u == 0 terms
+    # skipped; price of x w/ no utility left -> c's (never div-by-0)
+    utilities = [
+        (weight, [(x, u) for x, u in util.items() if x in extended and u])
+        for weight, util in voters
+    ]
+    sat_map = dict.fromkeys(extended, 0.0)
+    for weight, items in utilities:
+        for x, u in items:
+            sat_map[x] += weight * u
+    active = set(range(len(utilities)))
+    while active and sat_map[candidate] > 0:
+        candidate_price = costs[candidate] / sat_map[candidate]
+        prices = {
+            x: min(costs[x] / sat, candidate_price)
+            if sat > 0
+            else candidate_price
+            for x, sat in sat_map.items()
+        }
+        to_remove = [
+            i
+            for i in sorted(active)
+            if sum(
+                u * prices[x]
+                for x, u in utilities[i][1]
+                if x != candidate or up_to_one
+            )
+            > threshold
+        ]
+        if not to_remove:
+            return True
+        for i in to_remove:
+            active.remove(i)
+            weight, items = utilities[i]
+            for x, u in items:
+                sat_map[x] -= weight * u
+    return False
+
+
+def _strong_ejr_plus_failures(
+    problem: MultiObjectiveLpProblem, up_to_one: bool
+) -> list[str]:
+    # pabulib strong_ejr_plus_violations: unselected p fails if
+    # `_strong_ejr_plus_violated`. threshold = B / Σ w. Candidates as
+    # `_ejr_plus_failures` (objective-only vars not checked); selected var
+    # w/o PB cost -> ValueError; cost 0 and budget 0 ok
+    # TODO: Check if utility was COST based
+    costs = _pb_costs(problem)
+    selected = _selected(problem)
+    for name in sorted(selected):
+        if name not in costs:
+            raise ValueError(f"Selected variable {name} has no PB cost")
+    candidates = [
+        var.name
+        for var in problem.variables()
+        if var.name != "__dummy" and var.value() != 1
+    ]
+    # unreachable (validate_pb_constraint covers variables()), defensive
+    for name in sorted(candidates):
+        if name not in costs:
+            raise ValueError(f"Variable {name} has no PB cost")
+    threshold = _budget(problem) / _voter_count(problem)
+    voters = [
+        (_weight(problem, obj), {var.name: coef for var, coef in obj.items()})
+        for obj in problem.objectives
+    ]
+    return [
+        candidate
+        for candidate in candidates
+        if _strong_ejr_plus_violated(
+            voters,
+            costs,
+            selected | {candidate},
+            candidate,
+            threshold,
+            up_to_one,
+        )
+    ]
+
+
+def strong_ejr_plus(problem: MultiObjectiveLpProblem) -> dict:
+    # pabulib strong_ejr_plus_violations(up_to_one=True)
+    return {
+        "strong_ejr_plus": len(
+            _strong_ejr_plus_failures(problem, up_to_one=True)
+        )
+    }
+
+
+def strong_ejr_plus_strict(problem: MultiObjectiveLpProblem) -> dict:
+    # pabulib strong_ejr_plus_violations(up_to_one=False): c's own share
+    # not in the pay
+    return {
+        "strong_ejr_plus_strict": len(
+            _strong_ejr_plus_failures(problem, up_to_one=False)
+        )
+    }
+
+
 PYTHON_STRATEGIES: dict[Metric, Callable[[MultiObjectiveLpProblem], dict]] = {
     Metric.EXCLUSION_RATIO: exclusion_ratio,
     Metric.SUM_OBJECTIVES: sum_objectives,
@@ -431,4 +543,6 @@ PYTHON_STRATEGIES: dict[Metric, Callable[[MultiObjectiveLpProblem], dict]] = {
     Metric.EJR_PLUS_UP_TO_BEST: ejr_plus_up_to_best,
     Metric.EJR_PLUS_DEGREE: ejr_plus_degree,
     Metric.POWER_INEQUALITY: power_inequality,
+    Metric.STRONG_EJR_PLUS: strong_ejr_plus,
+    Metric.STRONG_EJR_PLUS_STRICT: strong_ejr_plus_strict,
 }

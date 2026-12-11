@@ -45,6 +45,8 @@ class AnalyzerResult(StrictModel):
     EJR_PLUS_UP_TO_BEST: dict[str, Any] | None = None
     EJR_PLUS_DEGREE: dict[str, Any] | None = None
     POWER_INEQUALITY: dict[str, Any] | None = None
+    STRONG_EJR_PLUS: dict[str, Any] | None = None
+    STRONG_EJR_PLUS_STRICT: dict[str, Any] | None = None
     EXCLUSION_RATIO_NATIVE: dict[str, Any] | None = None
     EJR_PLUS_NATIVE: dict[str, Any] | None = None
 
