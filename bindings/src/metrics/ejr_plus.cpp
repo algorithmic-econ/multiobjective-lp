@@ -51,7 +51,7 @@ size_t ejr_plus(const SolvedInstance& instance, bool up_to_one) {
     if (up_to_one) {
       if (!instance.candidate_costs[c].has_value()) {
         throw std::invalid_argument(std::format(
-            "Candidate {} has no cost (in no constraint)",
+            "Candidate {} has no cost (not in PB constraint)",
             instance.candidate_names[c]));
       }
       cost = *instance.candidate_costs[c];

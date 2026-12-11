@@ -35,6 +35,7 @@ from .fixtures.problem_factories import (
     make_ejr_violation_problem,
     make_float_constant_problem,
     make_multi_constraint_problem,
+    make_non_pb_coef_problem,
     make_none_excluded_problem,
     make_objective_only_variable_problem,
     make_random_problem,
@@ -61,6 +62,7 @@ EXPECTED_EXCLUSION_RATIO = {
     make_weighted_problem: 0.25,  # b w 1 of 4
     make_weighted_problem_expanded: 0.25,
     make_float_constant_problem: 0.4,
+    make_non_pb_coef_problem: 0.0,
 }
 
 # ejr_plus (up_to_one) of each handcrafted factory, by hand: (k / n) * B
@@ -76,6 +78,8 @@ EXPECTED_EJR_PLUS = {
     make_weighted_problem: 0,  # p2, k=1: 0 >= 1/4 * 250 - 100
     make_weighted_problem_expanded: 0,
     make_float_constant_problem: 0,  # all selected
+    # p2, k=1: 100 >= 1/2 * 250 - 200 (PB cost; non-PB coef 5 ignored)
+    make_non_pb_coef_problem: 0,
 }
 
 
@@ -181,6 +185,7 @@ def test_random_generator_is_deterministic():
         (make_multi_constraint_problem, ["p2", "p3", "p4"]),
         (make_weighted_objectives_problem, ["p1"]),
         (make_weighted_problem, ["p1"]),
+        (make_non_pb_coef_problem, ["p1"]),
     ],
     ids=lambda x: x.__name__ if callable(x) else None,
 )
@@ -324,6 +329,20 @@ def test_ejr_plus_up_to_one_false():
     assert native_ejr_plus(handle, up_to_one=False) == 2
     assert native_ejr_plus(handle) == 1
     assert ejr_plus_native(handle) == {"ejr_plus": 1}
+
+
+def test_ejr_plus_cost_from_pb_constraint_only():
+    from muoblpbindings.metrics import ejr_plus as native_ejr_plus
+
+    # p2 cost from PB (200), not the later `5*p2 <= 5` (last-wins bug ->
+    # 1): up_to_one 100 >= 125 - 200 -> 0; strict 100 < 125 -> 1
+    problem = make_non_pb_coef_problem()
+    handle = build_solved_instance(problem)
+    assert native_ejr_plus(handle) == 0
+    assert native_ejr_plus(handle, up_to_one=False) == 1
+    assert get_metrics([Metric.EJR_PLUS_STRICT], problem) == {
+        Metric.EJR_PLUS_STRICT: {"ejr_plus_strict": 1}
+    }
 
 
 def test_ejr_plus_empty_objectives():

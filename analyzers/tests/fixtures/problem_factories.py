@@ -23,6 +23,30 @@ def make_tiny_problem() -> MultiObjectiveLpProblem:
     return problem
 
 
+def make_non_pb_coef_problem() -> MultiObjectiveLpProblem:
+    """tiny (named voters) + non-PB constraint `5*p2 <= 5` added after the
+    PB constraint: p2 cost must come from PB (200), not the last
+    constraint (5). Roundtrip-safe.
+
+    exclusion 0; EJR+ up_to_one: v2 100 >= 1/2*250 - 200 -> 0 (last-wins
+    bug: 100 >= 125 - 5 -> 1); strict: 100 >= 125? no -> 1.
+    """
+    p1 = LpVariable("p1", cat="Binary")
+    p2 = LpVariable("p2", cat="Binary")
+    p1.setInitialValue(1)
+    p2.setInitialValue(0)
+
+    v1 = LpAffineExpression({p1: 100}, name="v1")
+    v2 = LpAffineExpression({p1: 100, p2: 200}, name="v2")
+
+    problem = MultiObjectiveLpProblem(
+        "non_pb_coef", objectives=[v1, v2], objectives_weights={}
+    )
+    problem += 100 * p1 + 200 * p2 <= 250, "pb_constraint"
+    problem += 5 * p2 <= 5, "p2_cap"
+    return problem
+
+
 def make_ejr_violation_problem() -> MultiObjectiveLpProblem:
     """4 voters, budget 250. p1 ($100, selected), p2 ($10, NOT selected).
 
@@ -314,4 +338,5 @@ HANDCRAFTED_FACTORIES = (
     make_weighted_problem,
     make_weighted_problem_expanded,
     make_float_constant_problem,
+    make_non_pb_coef_problem,
 )
