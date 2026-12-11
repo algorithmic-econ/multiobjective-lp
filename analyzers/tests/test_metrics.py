@@ -1,3 +1,4 @@
+from collections.abc import Mapping, Sequence
 from typing import cast
 
 import pytest
@@ -24,6 +25,8 @@ from muoblpanalyzers.metrics import (
     instance_size,
     invalid_constraints,
     power_inequality,
+    strong_ejr_plus,
+    strong_ejr_plus_strict,
     sum_objectives,
     total_cost,
 )
@@ -624,6 +627,177 @@ def test_power_inequality_skips_dummy():
     assert power_inequality(problem) == {"power_inequality": 0.0}
 
 
+# --- strong EJR+ ---------------------------------------------------------
+# per unsel c: pay_i = Σ_{x in W+c, i approves x} u_xi * min(price_x,
+# price_c), price_x = cost_x / Σ_{active} u_x; voters w/ pay > B/n drop
+# out, repeat; c-approvers left and nobody drops -> fail. Own share of c in
+# pay only for up_to_one (strong_ejr_plus), not for strict
+
+
+@pytest.mark.parametrize(
+    ("factory", "expected", "expected_strict"),
+    [
+        # B 250, n 2, thr 125; p2: sat p1 200, p2 200 -> price p2 1, p1 0.5
+        #   up: v1 50, v2 50 + 200 = 250 > 125 -> v2 out, p2 sat 0 -> ok
+        #   strict: v1 50, v2 50 -> nobody out -> fail
+        (make_tiny_problem, 0, 1),
+        # thr 62.5; p2: sat p1 200, p2 20 -> price p2 0.5, p1 0.5
+        #   v1, v2 50; v3, v4 5 (up) / 0 (strict) -> nobody out -> fail
+        (make_ejr_violation_problem, 1, 1),
+        # none sel, thr 83.3; p1: price 100/200 0.5 -> v1, v2 50 (up) / 0
+        #   -> fail; p2: price 200/400 0.5 -> up: v2, v3 100 out -> ok;
+        #   strict: 0 -> fail
+        (make_all_excluded_problem, 1, 2),
+        # B 100, thr 33.3; p3: sat p1 20, p2 40, p3 60 -> all prices 0.5
+        #   up: v1 5, v2 10 + 15, v3 5 + 10 + 15 = 30 -> nobody out -> fail
+        (make_none_excluded_problem, 1, 1),
+        # B 100, n 6, thr 16.7; sel p1 (sat 11), p3 (sat 5)
+        #   p2 (sat 10, price 2): p1 10/11, p3 min(6, 2) = 2
+        #     up: v2 20 out -> ok; strict: v1 9.1, v3 10 -> fail
+        #   p4 (sat 13, price 40/13 = 3.08): up: v3 30.8, v4 24.6 out -> ok;
+        #     strict: v3 15.4, v4 0 -> fail
+        #   p5 (sat 6, price 8.33): up: v3 30, v5 17.6, v6 33.3 out -> ok;
+        #     strict: v3 30 out (p3 sat 0), round 2: v5 0.9, v6 0 -> fail
+        (make_multi_constraint_problem, 0, 3),
+        # n 6, thr 41.7; p2: sat p1 3*100 + 0.5*100 = 350, p2 2.5*200 +
+        #   0.5*200 = 600 -> price p2 1/3, p1 100/350 = 0.29
+        #   up: T_v2 66.7, T_v3 28.6 + 66.7 out -> ok; strict: 28.6, 0 -> fail
+        (make_weighted_objectives_problem, 0, 1),
+        # tiny, cost p2 from PB (200); last-wins (5): price p2 0.025 -> up
+        #   v2 50 + 5 = 55 <= 125 -> fail (1)
+        (make_non_pb_coef_problem, 0, 1),
+        # all selected -> no candidate
+        (make_float_constant_problem, 0, 0),
+    ],
+)
+def test_strong_ejr_plus(factory, expected, expected_strict):
+    problem = factory()
+    assert strong_ejr_plus(problem) == {"strong_ejr_plus": expected}
+    assert strong_ejr_plus_strict(problem) == {
+        "strong_ejr_plus_strict": expected_strict
+    }
+
+
+def _strong_ejr_problem(
+    objectives: Sequence[Mapping[str, float]],
+    costs: Mapping[str, float],
+    selected: set[str],
+    budget: float,
+) -> MultiObjectiveLpProblem:
+    variables = {name: LpVariable(name, cat="Binary") for name in costs}
+    for name, var in variables.items():
+        var.setInitialValue(1 if name in selected else 0)
+    problem = MultiObjectiveLpProblem(
+        "strong",
+        objectives=[
+            LpAffineExpression({variables[x]: u for x, u in obj.items()})
+            for obj in objectives
+        ],
+        objectives_weights={},
+    )
+    problem += (
+        LpAffineExpression({variables[x]: c for x, c in costs.items()})
+        <= budget,
+        "pb_constraint",
+    )
+    return problem
+
+
+def test_strong_ejr_plus_stronger_than_ejr_plus():
+    # p1 sel ($90, v1-v4 util 90), c unsel ($4, v1, v2 util 4); B 100, n 4
+    #   EJR+: v1, v2 sat 90 >= 2/4*100 (- 4) -> 0 failures (both)
+    #   strong: thr 25, price c 4/8 0.5, p1 min(90/360, 0.5) 0.25
+    #     v1, v2 22.5 + 2 (up) / 22.5; v3, v4 22.5 -> nobody out -> fail
+    problem = _strong_ejr_problem(
+        [{"p1": 90, "c": 4}] * 2 + [{"p1": 90}] * 2,
+        {"p1": 90, "c": 4},
+        {"p1"},
+        100,
+    )
+    assert ejr_plus(problem) == {"ejr_plus": 0}
+    assert ejr_plus_strict(problem) == {"ejr_plus_strict": 0}
+    assert strong_ejr_plus(problem) == {"strong_ejr_plus": 1}
+    assert strong_ejr_plus_strict(problem) == {"strong_ejr_plus_strict": 1}
+
+
+def test_strong_ejr_plus_removal_cascades():
+    # sel p1 ($66, v1-v3 util 66), p2 ($30, v3 util 30); c ($6, v1, v2
+    # util 6); B 96, n 3, thr 32. price c 0.5, p1 1/3, p2 min(1, 0.5)
+    #   strict round 1: v1, v2 22; v3 22 + 15 = 37 -> v3 out
+    #   round 2: p1 sat 132 -> price 0.5 -> v1, v2 33 -> out -> ok -> 0
+    # w/o v3's p2: round 1 nobody out -> fail -> 1
+    objectives = [{"p1": 66, "c": 6}] * 2 + [{"p1": 66, "p2": 30}]
+    costs = {"p1": 66, "p2": 30, "c": 6}
+    problem = _strong_ejr_problem(objectives, costs, {"p1", "p2"}, 96)
+    assert strong_ejr_plus_strict(problem) == {"strong_ejr_plus_strict": 0}
+    assert strong_ejr_plus(problem) == {"strong_ejr_plus": 0}
+    objectives[2] = {"p1": 66}
+    problem = _strong_ejr_problem(objectives, costs, {"p1", "p2"}, 96)
+    assert strong_ejr_plus_strict(problem) == {"strong_ejr_plus_strict": 1}
+
+
+def test_strong_ejr_plus_zero_utility_no_div_by_zero():
+    # sel p1 ($66): v1 util 0, v3 util 66; c ($6): v1, v2 util 6;
+    # B 96, n 3, thr 32. price c 0.5, p1 min(66/66, 0.5)
+    #   round 1: v3 33 -> out -> p1 sat 0
+    #   round 2: v1's p1 term (u 0) skipped (pabulib: 0 * 66/0 ->
+    #   ZeroDivisionError); v1, v2 3 (up) -> nobody out -> fail
+    problem = _strong_ejr_problem(
+        [{"p1": 0, "c": 6}, {"c": 6}, {"p1": 66}],
+        {"p1": 66, "c": 6},
+        {"p1"},
+        96,
+    )
+    assert any(var.name == "p1" for var in problem.objectives[0])
+    assert strong_ejr_plus(problem) == {"strong_ejr_plus": 1}
+    assert strong_ejr_plus_strict(problem) == {"strong_ejr_plus_strict": 1}
+
+
+def test_strong_ejr_plus_objective_only_selected_raises():
+    problem = make_objective_only_variable_problem()
+    for metric in (strong_ejr_plus, strong_ejr_plus_strict):
+        with pytest.raises(ValueError, match="Selected variable p3 has no"):
+            metric(problem)
+
+
+def test_strong_ejr_plus_missing_pb_cost_raises(monkeypatch):
+    # unreachable via LP (validate_pb_constraint needs PB over all
+    # variables()) -> guard tested w/ p2 dropped from costs
+    problem = make_tiny_problem()
+    monkeypatch.setattr(
+        "muoblpanalyzers.metrics._pb_costs", lambda _: {"p1": 100.0}
+    )
+    with pytest.raises(ValueError, match="Variable p2 has no PB cost"):
+        strong_ejr_plus(problem)
+
+
+def test_strong_ejr_plus_zero_cost():
+    # tiny w/ cost[p2] 0: price p2 0 -> v2 pays 100 * min(0.5, 0) = 0
+    #   -> nobody out -> fail (both)
+    problem = make_tiny_problem()
+    pb = problem.constraints["pb_constraint"]
+    pb.expr[next(var for var in pb if var.name == "p2")] = 0
+    assert strong_ejr_plus(problem) == {"strong_ejr_plus": 1}
+    assert strong_ejr_plus_strict(problem) == {"strong_ejr_plus_strict": 1}
+
+
+def test_strong_ejr_plus_zero_budget():
+    # tiny w/ B 0 -> thr 0: v1 50, v2 50 (+ 200) > 0 -> both out -> ok
+    problem = make_tiny_problem()
+    problem.constraints["pb_constraint"].constant = 0
+    assert strong_ejr_plus(problem) == {"strong_ejr_plus": 0}
+    assert strong_ejr_plus_strict(problem) == {"strong_ejr_plus_strict": 0}
+
+
+def test_strong_ejr_plus_skips_dummy():
+    # `__dummy` (value None, no PB cost) skipped -> tiny's 0 / 1
+    problem = make_tiny_problem()
+    problem.fixObjective()
+    assert "__dummy" in {v.name for v in problem.variables()}
+    assert strong_ejr_plus(problem) == {"strong_ejr_plus": 0}
+    assert strong_ejr_plus_strict(problem) == {"strong_ejr_plus_strict": 1}
+
+
 # --- objective weights (w = multiplicity of identical voters) ----------
 
 
@@ -645,8 +819,10 @@ def test_weighted_metrics(factory):
     #   ejr degree p2: b k=1: (0 + 100) / (1/4*250) = 1.6
     #   power: p1 ($100) A 3 -> a 100/3, b 0, m 25 -> x/m 4/3, 0
     #     -> (3*(1/3)**2 + 1) / 4 = 1/3
-    # (ignoring a's weight: 1/2, 100, 1, 50, 0.5, 0.5, degree 0.8, power 1;
-    # avg_cost, budget exhaustion same)
+    #   strong p2: thr 62.5, sat p1 3*100, p2 100 -> price p1 1/3, p2 1
+    #     up: a 33.3, b 100 out -> 0; strict: a 33.3, b 0 -> fail -> 1
+    # (ignoring a's weight: 1/2, 100, 1, 50, 0.5, 0.5, degree 0.8, power 1,
+    # strong 1 (thr 125, b 100 stays); avg_cost, budget exhaustion same)
     problem = factory()
     assert exclusion_ratio(problem) == {"exclusion_ratio": 0.25}
     assert sum_objectives(problem) == {"sum": 300}
@@ -667,6 +843,8 @@ def test_weighted_metrics(factory):
     assert power_inequality(problem) == {
         "power_inequality": pytest.approx(1 / 3)
     }
+    assert strong_ejr_plus(problem) == {"strong_ejr_plus": 0}
+    assert strong_ejr_plus_strict(problem) == {"strong_ejr_plus_strict": 1}
 
 
 def test_fractional_weights():
@@ -685,6 +863,8 @@ def test_fractional_weights():
     #   T_v3 (100) k=3: 300 / 125 = 2.4 -> 1.92
     # power: p1 ($100) A 3 + 0.5 -> T_v1, T_v3 200/7, T_v2 0, m 50/3
     #   -> x/m 12/7, 0 -> (3.5 * (5/7)**2 + 2.5) / 6 = 5/7
+    # strong p2: thr 250/6, sat p1 350, p2 600 -> price 2/7, 1/3
+    #   up: T_v2 66.7, T_v3 95.2 out -> 0; strict: 28.6, 0 -> fail -> 1
     problem = make_weighted_objectives_problem()
     assert exclusion_ratio(problem) == {"exclusion_ratio": 2.5 / 6}
     assert sum_objectives(problem) == {"sum": 350}
@@ -707,6 +887,8 @@ def test_fractional_weights():
     assert power_inequality(problem) == {
         "power_inequality": pytest.approx(5 / 7)
     }
+    assert strong_ejr_plus(problem) == {"strong_ejr_plus": 0}
+    assert strong_ejr_plus_strict(problem) == {"strong_ejr_plus_strict": 1}
 
 
 def test_weight_counts_in_ejr_coalition():
@@ -762,6 +944,8 @@ def test_invalid_weight_rejected(weight):
         ejr_plus_up_to_best,
         ejr_plus_degree,
         power_inequality,
+        strong_ejr_plus,
+        strong_ejr_plus_strict,
         avg_satisfaction,
         avg_score_satisfaction,
         avg_cumulative_satisfaction,
@@ -809,6 +993,8 @@ def test_unnamed_or_missing_weight_defaults_to_one():
         (Metric.EJR_PLUS_UP_TO_BEST, ejr_plus_up_to_best),
         (Metric.EJR_PLUS_DEGREE, ejr_plus_degree),
         (Metric.POWER_INEQUALITY, power_inequality),
+        (Metric.STRONG_EJR_PLUS, strong_ejr_plus),
+        (Metric.STRONG_EJR_PLUS_STRICT, strong_ejr_plus_strict),
     ],
 )
 def test_get_metric_strategy_dispatch(metric, expected):

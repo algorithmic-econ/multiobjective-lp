@@ -30,7 +30,7 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
 | 08 | EJR+ up to best | [metric-08-ejr-plus-up-to-best-plan.md](archive/metric-08-ejr-plus-up-to-best-plan.md) | 00, 07 | [x] |
 | 09 | EJR_PLUS_DEGREE | [metric-09-ejr-plus-degree-plan.md](archive/metric-09-ejr-plus-degree-plan.md) | 00 | [x] |
 | 10 | POWER_INEQUALITY | [metric-10-power-inequality-plan.md](archive/metric-10-power-inequality-plan.md) | 00 | [x] |
-| 11 | STRONG_EJR_PLUS | [metric-11-strong-ejr-plus-plan.md](metric-11-strong-ejr-plus-plan.md) | 00 | [ ] |
+| 11 | STRONG_EJR_PLUS (+ _STRICT) | [metric-11-strong-ejr-plus-plan.md](archive/metric-11-strong-ejr-plus-plan.md) | 00 | [x] |
 | 12 | COMPARATIVE_EJR_PLUS | [metric-12-comparative-ejr-plus-plan.md](metric-12-comparative-ejr-plus-plan.md) | 00 | [ ] |
 
 ## Notes for future sessions (from done plans)
@@ -103,3 +103,11 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
   of objectives containing p; user), NOT pabulib u·cost. m 0 → 0.0.
   Approver = key presence (`var in obj`, as EJR+). Selected var w/o
   approver ignored. Cross-check vs pabulib w/ util-1 mocks (68 seeds ok).
+- 11: 2 Metrics `STRONG_EJR_PLUS` (up_to_one, c's share in pay; user:
+  verbatim, not inverted) + `STRONG_EJR_PLUS_STRICT`.
+  `_strong_ejr_plus_failures(problem, up_to_one)`; prices per round precomputed (== pabulib
+  per-term min). Weights: sat_map Σ w·u, thr B/Σw. u == 0 terms skipped,
+  price inf→c's (pabulib ZeroDivisionError). Cross-check vs pabulib (ast,
+  300 seeds × 2) 0 mismatch. waw 2023 citywide ~16–27 s/metric (py).
+  metric-12's `strong_ejr_failures_up_to_one` key overlaps by name only
+  (ts < B/n, different def) → decide there.

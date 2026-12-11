@@ -561,3 +561,8 @@ CI (test.yml) notes for T07/future:
 
 ### From metric-10 (feat/metric-power-inequality, 2026-12-11)
 - Approver = key presence in objective → var w/ coef ≤ 0 still counts as approver (gets cost share). No real data has such coefs; revisit if negative utilities appear. No native twin.
+
+### From metric-11 (feat/metric-strong-ejr-plus, 2026-12-11)
+- Python only, verbatim algorithm (user: no perf work). independent-waw-krk warszawa_2023 citywide (78 904 voters, 138 vars) incl. LP read: STRONG_EJR_PLUS 16.5–24.1 s, _STRICT 18.7–26.9 s (EJR_PLUS ~2 s). GREEDY 19 vs EJR+ 12; MES/Phragmen 0 (= EJR+); strict == EJR_PLUS_STRICT (79/116/74). Native twin = follow-up.
+- Pabulib would ZeroDivisionError on u == 0 key whose x lost all utility; we skip u == 0 terms and use c's price when sat_map[x] <= 0. Neg coefs not handled (as 09/10).
+- Never-run in pabulib (`for e in elections` on tuples) → only cross-check (ast-extracted fn, `make_random_problem` 300 seeds, weights cleared, voters w/ 0 approvals dropped) as reference.
