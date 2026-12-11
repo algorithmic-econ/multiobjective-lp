@@ -312,6 +312,23 @@ def ejr_plus_strict(problem: MultiObjectiveLpProblem) -> dict:
     }
 
 
+def ejr_plus_up_to_best(problem: MultiObjectiveLpProblem) -> dict:
+    # pabulib ejr_plus_violations_up_to_best: sat_v + max util of an
+    # unselected approved var (floored at 0 = pabulib init), then strict
+    # EJR+. Unselected objective-only vars count in the max, but are not
+    # checked as projects (as 07)
+    selected = _selected(problem)
+    satisfaction = [
+        cast(float, obj.value())
+        + max([0.0, *(c for v, c in obj.items() if v.name not in selected)])
+        for obj in problem.objectives
+    ]
+    failures = _ejr_plus_failures(
+        problem, up_to_one=False, satisfaction=satisfaction
+    )
+    return {"ejr_plus_up_to_best": len(failures)}
+
+
 PYTHON_STRATEGIES: dict[Metric, Callable[[MultiObjectiveLpProblem], dict]] = {
     Metric.EXCLUSION_RATIO: exclusion_ratio,
     Metric.SUM_OBJECTIVES: sum_objectives,
@@ -328,4 +345,5 @@ PYTHON_STRATEGIES: dict[Metric, Callable[[MultiObjectiveLpProblem], dict]] = {
     Metric.AVG_COST: avg_cost,
     Metric.BUDGET_EXHAUSTION: budget_exhaustion,
     Metric.EJR_PLUS_STRICT: ejr_plus_strict,
+    Metric.EJR_PLUS_UP_TO_BEST: ejr_plus_up_to_best,
 }

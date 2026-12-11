@@ -21,6 +21,17 @@ Index: `plans/metrics-index.md`.
 - Python only. Native C++ twin = separate follow-up plan, only after the
   python metric is merged.
 
+## Decisions (session, 2026-12-11)
+- Count only: `EJR_PLUS_UP_TO_BEST` → `{"ejr_plus_up_to_best": #failures}`.
+- (orchestrator choice) max util_v = max coef over v's objective vars not
+  in `_selected` (incl. objective-only vars), floored at 0 (= pabulib
+  init); sat_v = obj.value() + max util; then `_ejr_plus_failures(problem,
+  up_to_one=False, satisfaction=sats)`. Objective-only vars still not
+  checked as projects (as 07).
+- Not exported in `__init__.py` (like 01-07). Goldens untouched.
+- Cross-check vs pabulib fn (mock elections, 392 random seeds, unit w,
+  every voter ≥1 approval): identical, 152 nonzero.
+
 ## Model mapping (verified: `pabulib-analyzer2/utils.py:get_election`)
 - pabulib `e.profile[p][v]` = Cost_Sat utility = objective coef `voter[p]`
 - voter = objective; weight w_v = `objectives_weights.get(voter.name, 1)`

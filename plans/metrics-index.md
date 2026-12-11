@@ -27,7 +27,7 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
 | 05 | AVG_COST | [metric-05-avg-cost-plan.md](archive/metric-05-avg-cost-plan.md) | 00 | [x] |
 | 06 | BUDGET_EXHAUSTION | [metric-06-budget-exhaustion-plan.md](archive/metric-06-budget-exhaustion-plan.md) | 00 | [x] |
 | 07 | EJR+ strict (up_to_one=False) | [metric-07-ejr-plus-strict-plan.md](archive/metric-07-ejr-plus-strict-plan.md) | 00 | [x] |
-| 08 | EJR+ up to best | [metric-08-ejr-plus-up-to-best-plan.md](metric-08-ejr-plus-up-to-best-plan.md) | 00, 07 | [ ] |
+| 08 | EJR+ up to best | [metric-08-ejr-plus-up-to-best-plan.md](archive/metric-08-ejr-plus-up-to-best-plan.md) | 00, 07 | [x] |
 | 09 | EJR_PLUS_DEGREE | [metric-09-ejr-plus-degree-plan.md](metric-09-ejr-plus-degree-plan.md) | 00 | [ ] |
 | 10 | POWER_INEQUALITY | [metric-10-power-inequality-plan.md](metric-10-power-inequality-plan.md) | 00 | [ ] |
 | 11 | STRONG_EJR_PLUS | [metric-11-strong-ejr-plus-plan.md](metric-11-strong-ejr-plus-plan.md) | 00 | [ ] |
@@ -85,3 +85,10 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
   NATIVE `ejr_plus` last-wins cost bug FIXED in bindings 0.0.25
   (fix/native-ejr-plus-cost): costs from PB constraint only (= python);
   `make_non_pb_coef_problem` now in `HANDCRAFTED_FACTORIES` (parity).
+- 08: `ejr_plus_up_to_best` = `_ejr_plus_failures(up_to_one=False,
+  satisfaction=value + max unsel coef)`; max includes unselected
+  objective-only vars (not checked as projects), floored at 0. Cross-check
+  pattern (no pabutools needed): extract pabulib fn via `ast` from
+  stats.py, feed `SimpleNamespace(profile, budget)` + hashable project
+  mocks built from `make_random_problem` (weights cleared, skip voters w/
+  0 approvals = pabulib n).

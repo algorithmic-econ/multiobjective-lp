@@ -15,6 +15,7 @@ from muoblpanalyzers.metrics import (
     budget_exhaustion,
     ejr_plus,
     ejr_plus_strict,
+    ejr_plus_up_to_best,
     exclusion_ratio,
     get_metric_strategy,
     get_metrics,
@@ -379,6 +380,75 @@ def test_ejr_plus_skips_dummy():
     assert ejr_plus_strict(problem) == {"ejr_plus_strict": 1}
 
 
+@pytest.mark.parametrize(
+    ("factory", "expected"),
+    [
+        # sat = value + max unsel approved util. v1 100 + 0, v2 100 + 200
+        # = 300; p2: v2 k=1, n 2: 300 >= 1/2*250 = 125 -> 0 (strict 1)
+        (make_tiny_problem, 0),
+        # v1, v2 100 + 0; v3, v4 0 + 10 = 10; p2: v3 k=1, n 4:
+        #   10 >= 1/4*250 = 62.5? no -> 1
+        (make_ejr_violation_problem, 1),
+        # none sel; v1 0 + 100, v2 0 + max(100, 200) = 200, v3 0 + 200;
+        # n 3, B 250: p1: v1 k=1 100 >= 83.3, v2 k=2 200 >= 166.7 ok;
+        # p2: v2 k=1 ok, v3 k=2 200 >= 166.7 ok -> 0 (strict 2)
+        (make_all_excluded_problem, 0),
+        # B 100, n 3; v2 20 + 30 = 50, v3 30 + 30 = 60; p3: v2 k=1
+        #   50 >= 33.3 ok; v3 k=2 60 >= 66.7? no -> 1
+        (make_none_excluded_problem, 1),
+        # B 25, n 4; v2 0 + 20; p2: v2 k=1 20 >= 6.25 ok -> 0. p4 (unsel,
+        # objective-only) not checked (v4 0 + 9)
+        (make_objective_only_variable_problem, 0),
+        # B 100, n 6, k=1 threshold 100/6 = 16.7; sel p1, p3:
+        #   v2 0 + 10, v3 5 + 5, v4 0 + 8, v5 1 + 2, v6 0 + 4
+        #   p2: v2 10 no; p4: v4 8 no; p5: v5 3 no -> 3
+        (make_multi_constraint_problem, 3),
+        # = tiny (non-PB coef irrelevant, cost-free) -> 0
+        (make_non_pb_coef_problem, 0),
+    ],
+)
+def test_ejr_plus_up_to_best(factory, expected):
+    assert ejr_plus_up_to_best(factory()) == {"ejr_plus_up_to_best": expected}
+
+
+def test_ejr_plus_up_to_best_max_not_sum():
+    # all_excluded w/ v2 = {p1: 100, p2: 100}: v1 0 + 100, v2 0 + 100
+    # (max; sum would be 200), v3 0 + 200; n 3, B 250:
+    #   p1: v1 k=1 100 >= 83.3 ok; v2 k=2 100 >= 166.7? no -> fail
+    #   p2: v2 k=1 ok; v3 k=2 200 >= 166.7 ok -> 1 (sum: 0)
+    problem = make_all_excluded_problem()
+    p2 = next(v for v in problem.variables() if v.name == "p2")
+    problem.objectives[1][p2] = 100
+    assert ejr_plus_up_to_best(problem) == {"ejr_plus_up_to_best": 1}
+
+
+def test_ejr_plus_up_to_best_objective_only_var_counts_in_max():
+    # objective_only (B 25, n 4) w/ v2 = {p2: 1}: v2 0 + 1, p2: k=1
+    #   1 >= 6.25? no -> 1; + unsel objective-only p4: 9 -> 9 >= 6.25 ok
+    problem = make_objective_only_variable_problem()
+    variables = {v.name: v for obj in problem.objectives for v in obj}
+    v2 = problem.objectives[1]
+    v2[variables["p2"]] = 1
+    assert ejr_plus_up_to_best(problem) == {"ejr_plus_up_to_best": 1}
+    v2[variables["p4"]] = 9
+    assert ejr_plus_up_to_best(problem) == {"ejr_plus_up_to_best": 0}
+
+
+def test_ejr_plus_up_to_best_all_selected():
+    # tiny w/ p2 sel: no unselected project -> 0 (max util 0 for all)
+    problem = make_tiny_problem()
+    p2 = next(v for v in problem.variables() if v.name == "p2")
+    p2.setInitialValue(1)
+    assert ejr_plus_up_to_best(problem) == {"ejr_plus_up_to_best": 0}
+
+
+def test_ejr_plus_up_to_best_skips_dummy():
+    # `__dummy` (value None, in no objective): skipped -> tiny's 0
+    problem = make_tiny_problem()
+    problem.fixObjective()
+    assert ejr_plus_up_to_best(problem) == {"ejr_plus_up_to_best": 0}
+
+
 # --- objective weights (w = multiplicity of identical voters) ----------
 
 
@@ -396,6 +466,7 @@ def test_weighted_metrics(factory):
     #   avg_cost: p1 sel, cost 100 / 1 = 100 (weight-free)
     #   budget_exhaustion: p1 100 / B 250 = 0.4 (weight-free)
     #   ejr strict p2: b sat 0, k=1: 0 >= 1/4*250 = 62.5 -> fail -> 1
+    #   ejr up_to_best p2: b 0 + 100, k=1: 100 >= 62.5 -> ok -> 0
     # (ignoring a's weight: 1/2, 100, 1, 50, 0.5, 0.5; avg_cost, budget
     # exhaustion same)
     problem = factory()
@@ -413,6 +484,7 @@ def test_weighted_metrics(factory):
     assert avg_cost(problem) == {"avg_cost": 100.0}
     assert budget_exhaustion(problem) == {"budget_exhaustion": 0.4}
     assert ejr_plus_strict(problem) == {"ejr_plus_strict": 1}
+    assert ejr_plus_up_to_best(problem) == {"ejr_plus_up_to_best": 0}
 
 
 def test_fractional_weights():
@@ -425,6 +497,8 @@ def test_fractional_weights():
     # avg_cost: p1 sel, cost 100 / 1 (weight-free)
     # budget_exhaustion: p1 100 / B 250 (weight-free)
     # ejr strict p2: T_v2 (sat 0) k=2.5: 0 >= 2.5/6*250 = 104.2 -> fail
+    # ejr up_to_best p2: T_v2 0 + 200 k=2.5: 200 >= 104.2 ok;
+    #   T_v3 100 + 200 k=3: 300 >= 3/6*250 = 125 ok -> 0
     problem = make_weighted_objectives_problem()
     assert exclusion_ratio(problem) == {"exclusion_ratio": 2.5 / 6}
     assert sum_objectives(problem) == {"sum": 350}
@@ -442,6 +516,7 @@ def test_fractional_weights():
     assert budget_exhaustion(problem) == {"budget_exhaustion": 0.4}
     assert ejr_plus(problem) == {"ejr_plus": 0}
     assert ejr_plus_strict(problem) == {"ejr_plus_strict": 1}
+    assert ejr_plus_up_to_best(problem) == {"ejr_plus_up_to_best": 0}
 
 
 def test_weight_counts_in_ejr_coalition():
@@ -482,6 +557,7 @@ def test_invalid_weight_rejected(weight):
         sum_objectives,
         ejr_plus,
         ejr_plus_strict,
+        ejr_plus_up_to_best,
         avg_satisfaction,
         avg_score_satisfaction,
         avg_cumulative_satisfaction,
@@ -526,6 +602,7 @@ def test_unnamed_or_missing_weight_defaults_to_one():
         (Metric.AVG_COST, avg_cost),
         (Metric.BUDGET_EXHAUSTION, budget_exhaustion),
         (Metric.EJR_PLUS_STRICT, ejr_plus_strict),
+        (Metric.EJR_PLUS_UP_TO_BEST, ejr_plus_up_to_best),
     ],
 )
 def test_get_metric_strategy_dispatch(metric, expected):

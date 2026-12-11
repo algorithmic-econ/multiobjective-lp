@@ -552,3 +552,6 @@ CI (test.yml) notes for T07/future:
 - Tests: fixture `make_non_pb_coef_problem` (tiny, named voters, + `5*p2 <= 5`) added to `HANDCRAFTED_FACTORIES` + LP roundtrip parity; native `test_ejr_plus_cost_from_pb_constraint_only` (up_to_one 0, strict 1). On 0.0.24: 3 tests red (native 1 vs python 0). Roundtrip case passes even on 0.0.24 (LP read order `p2_cap`, `pb_constraint` → PB last wins) → in-memory cases are the real guard.
 - Real data (scratch config, EJR_PLUS + EJR_PLUS_NATIVE + EJR_PLUS_STRICT): independent-waw-krk 162 rows py == native, 43 nonzero, == stored EJR_PLUS; dedup-fixed 54 rows py == native (all 0). Goldens untouched.
 - Open: `EJR_PLUS_STRICT_NATIVE` not registered (binding already supports `up_to_one=False`) → separate task. bindings 0.0.25 NOT tagged/published.
+
+### From metric-08 (feat/metric-ejr-plus-up-to-best, 2026-12-11)
+- Max util includes unselected objective-only vars (orchestrator choice, not user-confirmed); they're still not checked as EJR projects → slight asymmetry. Negative coefs floored at 0 (pabulib init). No native twin.
