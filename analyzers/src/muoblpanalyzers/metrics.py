@@ -329,6 +329,48 @@ def ejr_plus_up_to_best(problem: MultiObjectiveLpProblem) -> dict:
     return {"ejr_plus_up_to_best": len(failures)}
 
 
+def ejr_plus_degree(problem: MultiObjectiveLpProblem) -> dict:
+    # pabulib ejr_plus_degree: min over unselected p and prefixes of its
+    # approvers (sorted by sat asc, k = Σ w) of (sat + cost_p) / (k/n·B);
+    # >= 1 -> EJR+ up to one holds. Every prefix (no break). Evaluated at
+    # each voter's block end == w expanded voters (degree decreasing in k
+    # for sat + cost_p >= 0). No unselected approved candidate -> None.
+    # Objective-only vars ignored (as `_ejr_plus_failures`); cost 0 ok
+    budget = _budget(problem)
+    if budget == 0:
+        raise ValueError("PB constraint has budget 0")
+    costs = _pb_costs(problem)
+    candidates = [
+        var
+        for var in problem.variables()
+        if var.name != "__dummy" and var.value() != 1
+    ]
+    for name in sorted(var.name for var in candidates):
+        if name not in costs:
+            raise ValueError(f"Variable {name} has no PB cost")
+    voter_satisfaction = sorted(
+        [
+            (voter, cast(float, voter.value()), _weight(problem, voter))
+            for voter in problem.objectives
+        ],
+        key=lambda v_sat_w: v_sat_w[1],
+    )
+    voter_count = _voter_count(problem)
+    lowest: float | None = None
+    for candidate in candidates:
+        cost = costs[candidate.name]
+        coalition_size = 0.0
+        for voter, sat, weight in voter_satisfaction:
+            if candidate in voter:
+                coalition_size += weight
+                degree = (sat + cost) / (
+                    (coalition_size / voter_count) * budget
+                )
+                if lowest is None or degree < lowest:
+                    lowest = degree
+    return {"ejr_plus_degree": lowest}
+
+
 PYTHON_STRATEGIES: dict[Metric, Callable[[MultiObjectiveLpProblem], dict]] = {
     Metric.EXCLUSION_RATIO: exclusion_ratio,
     Metric.SUM_OBJECTIVES: sum_objectives,
@@ -346,4 +388,5 @@ PYTHON_STRATEGIES: dict[Metric, Callable[[MultiObjectiveLpProblem], dict]] = {
     Metric.BUDGET_EXHAUSTION: budget_exhaustion,
     Metric.EJR_PLUS_STRICT: ejr_plus_strict,
     Metric.EJR_PLUS_UP_TO_BEST: ejr_plus_up_to_best,
+    Metric.EJR_PLUS_DEGREE: ejr_plus_degree,
 }

@@ -21,6 +21,24 @@ Index: `plans/metrics-index.md`.
 - Python only. Native C++ twin = separate follow-up plan, only after the
   python metric is merged.
 
+## Decisions (session, 2026-12-11)
+- (user) empty min — no unsel candidate, or none w/ ≥1 approver →
+  `{"ejr_plus_degree": None}` (both; not pabulib's 0/inf).
+- (user) B = `_budget` == 0 → `ValueError` (like `budget_exhaustion`).
+- (orchestrator) costs via `_pb_costs` (missing → `ValueError` naming
+  var; cost 0 ok); n = `_voter_count`; weights `_weight`; candidates =
+  `variables()` − `__dummy` − selected (objective-only vars ignored, as
+  `_ejr_plus_failures`); voters sorted by sat asc; `k += w` per approver,
+  degree `(sat + cost_p) / ((k/n)·B)` once per voter (block end ==
+  expanded, since degree ↓ in k for sat + cost ≥ 0). Min over ALL
+  prefixes (pabulib no break). Pabulib unpack bug not copied.
+- `EJR_PLUS_DEGREE` → `{"ejr_plus_degree": float | None}`. Not exported
+  in `__init__.py` (like 01-08). Goldens untouched.
+- Cross-check vs pabulib fn (unpack bug fixed in copy; 3000 seeds, unit
+  w, every voter ≥1 approval): 373 equal (rel 1e-12), 278 < 1; 218
+  empty-min skipped (pabulib inf/0, ours None). Int-weighted == expanded:
+  1000 seeds OK.
+
 ## Model mapping (verified: `pabulib-analyzer2/utils.py:get_election`)
 - pabulib `e.profile[p][v]` = Cost_Sat utility = objective coef `voter[p]`
 - voter = objective; weight w_v = `objectives_weights.get(voter.name, 1)`

@@ -28,7 +28,7 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
 | 06 | BUDGET_EXHAUSTION | [metric-06-budget-exhaustion-plan.md](archive/metric-06-budget-exhaustion-plan.md) | 00 | [x] |
 | 07 | EJR+ strict (up_to_one=False) | [metric-07-ejr-plus-strict-plan.md](archive/metric-07-ejr-plus-strict-plan.md) | 00 | [x] |
 | 08 | EJR+ up to best | [metric-08-ejr-plus-up-to-best-plan.md](archive/metric-08-ejr-plus-up-to-best-plan.md) | 00, 07 | [x] |
-| 09 | EJR_PLUS_DEGREE | [metric-09-ejr-plus-degree-plan.md](metric-09-ejr-plus-degree-plan.md) | 00 | [ ] |
+| 09 | EJR_PLUS_DEGREE | [metric-09-ejr-plus-degree-plan.md](archive/metric-09-ejr-plus-degree-plan.md) | 00 | [x] |
 | 10 | POWER_INEQUALITY | [metric-10-power-inequality-plan.md](metric-10-power-inequality-plan.md) | 00 | [ ] |
 | 11 | STRONG_EJR_PLUS | [metric-11-strong-ejr-plus-plan.md](metric-11-strong-ejr-plus-plan.md) | 00 | [ ] |
 | 12 | COMPARATIVE_EJR_PLUS | [metric-12-comparative-ejr-plus-plan.md](metric-12-comparative-ejr-plus-plan.md) | 00 | [ ] |
@@ -92,3 +92,10 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
   stats.py, feed `SimpleNamespace(profile, budget)` + hashable project
   mocks built from `make_random_problem` (weights cleared, skip voters w/
   0 approvals = pabulib n).
+- 09: `ejr_plus_degree` → float | None (None = no unselected var w/ ≥1
+  approver; user). Own loop (not `_ejr_plus_failures`: min over ALL
+  prefixes, no break). "Missing PB cost" for a `variables()` var is
+  unreachable (`validate_pb_constraint` requires PB over all of them) →
+  guard tested via monkeypatched `_pb_costs`. Inner `None` OK downstream:
+  `exclude_none` dump keeps inner None (JSON null), analysis_table → nan,
+  aggregator skips None.
