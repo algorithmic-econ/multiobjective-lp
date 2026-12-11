@@ -555,3 +555,6 @@ CI (test.yml) notes for T07/future:
 
 ### From metric-08 (feat/metric-ejr-plus-up-to-best, 2026-12-11)
 - Max util includes unselected objective-only vars (orchestrator choice, not user-confirmed); they're still not checked as EJR projects → slight asymmetry. Negative coefs floored at 0 (pabulib init). No native twin.
+
+### From metric-09 (feat/metric-ejr-plus-degree, 2026-12-11)
+- Block-end eval (once per weighted voter) == expanded only if sat + cost ≥ 0 (degree ↓ in k). Negative utilities → expanded min would be at block start; not handled (no real data has negative coefs). No native twin.

@@ -1,7 +1,8 @@
 from typing import cast
 
 import pytest
-from pulp import LpAffineExpression
+from muoblp.model.multi_objective_lp import MultiObjectiveLpProblem
+from pulp import LpAffineExpression, LpVariable
 
 from muoblpanalyzers import native_metrics
 from muoblpanalyzers.metric import Metric
@@ -14,6 +15,7 @@ from muoblpanalyzers.metrics import (
     avg_score_satisfaction,
     budget_exhaustion,
     ejr_plus,
+    ejr_plus_degree,
     ejr_plus_strict,
     ejr_plus_up_to_best,
     exclusion_ratio,
@@ -28,6 +30,7 @@ from muoblpanalyzers.metrics import (
 from .fixtures.problem_factories import (
     make_all_excluded_problem,
     make_ejr_violation_problem,
+    make_float_constant_problem,
     make_multi_constraint_problem,
     make_non_pb_coef_problem,
     make_none_excluded_problem,
@@ -449,6 +452,113 @@ def test_ejr_plus_up_to_best_skips_dummy():
     assert ejr_plus_up_to_best(problem) == {"ejr_plus_up_to_best": 0}
 
 
+@pytest.mark.parametrize(
+    ("factory", "expected"),
+    [
+        # p2 unsel ($200), B 250, n 2; approver v2 (sat 100) k=1:
+        #   (100 + 200) / (1/2*250) = 2.4
+        (make_tiny_problem, 2.4),
+        # p2 ($10), n 4, sorted v3, v4 (sat 0) before v1, v2:
+        #   v3 k=1: 10 / 62.5 = 0.16; v4 k=2: 10 / 125 = 0.08
+        (make_ejr_violation_problem, 0.08),
+        # all sat 0, B 250, n 3, sorted v1, v2, v3:
+        #   p1 ($100): v1 k=1: 100 / 83.3 = 1.2; v2 k=2: 100 / 166.7 = 0.6
+        #   p2 ($200): v2 k=1: 2.4; v3 k=2: 1.2 -> 0.6
+        (make_all_excluded_problem, 0.6),
+        # p3 ($30), B 100, n 3, sats v1 10, v2 20, v3 30:
+        #   v2 k=1: (20 + 30) / 33.3 = 1.5; v3 k=2: (30 + 30) / 66.7 = 0.9
+        (make_none_excluded_problem, 0.9),
+        # p2 ($20), B 25, n 4; v2 (sat 0) k=1: 20 / 6.25 = 3.2. p4
+        # (unsel, objective-only, no PB cost) ignored
+        (make_objective_only_variable_problem, 3.2),
+        # B 100, n 6, sorted v2, v4, v6 (0), v5 (1), v3 (5), v1 (10):
+        #   p2 ($20): v2 k=1: 20 / 16.7 = 1.2
+        #   p4 ($40): v4 k=1: 40 / 16.7 = 2.4; v3 k=2: 45 / 33.3 = 1.35
+        #   p5 ($50): v6 k=1: 3.0; v5 k=2: 51 / 33.3 = 1.53 -> 1.2
+        (make_multi_constraint_problem, 1.2),
+        # tiny, cost p2 from PB (200), not p2_cap (5 -> 105 / 125 = 0.84)
+        (make_non_pb_coef_problem, 2.4),
+        # all selected -> no unselected candidate
+        (make_float_constant_problem, None),
+    ],
+)
+def test_ejr_plus_degree(factory, expected):
+    result = ejr_plus_degree(factory())
+    if expected is None:
+        assert result == {"ejr_plus_degree": None}
+    else:
+        assert result == {"ejr_plus_degree": pytest.approx(expected)}
+
+
+def test_ejr_plus_degree_min_over_all_prefixes():
+    # p1 sel ($100), p2 unsel ($50), B 200, n 2; v1 {p1, p2} sat 100,
+    # v2 {p2} sat 0 -> sorted v2, v1
+    #   p2: v2 k=1: (0 + 50) / (1/2*200) = 0.5; v1 k=2: 150 / 200 = 0.75
+    #   -> 0.5 (non-final k)
+    # + p3 unsel ($20) approved by v2: k=1: 20 / 100 = 0.2 -> later project
+    p1, p2, p3 = (LpVariable(f"p{i}", cat="Binary") for i in (1, 2, 3))
+    for var, value in ((p1, 1), (p2, 0), (p3, 0)):
+        var.setInitialValue(value)
+    v1 = LpAffineExpression({p1: 100, p2: 50})
+    v2 = LpAffineExpression({p2: 50})
+    problem = MultiObjectiveLpProblem(
+        "prefix", objectives=[v1, v2], objectives_weights={}
+    )
+    problem += 100 * p1 + 50 * p2 <= 200, "pb_constraint"
+    assert ejr_plus_degree(problem) == {"ejr_plus_degree": 0.5}
+    v2[p3] = 20
+    problem.constraints["pb_constraint"].expr[p3] = 20
+    assert ejr_plus_degree(problem) == {"ejr_plus_degree": 0.2}
+
+
+def test_ejr_plus_degree_no_unselected_candidate():
+    problem = make_tiny_problem()
+    next(v for v in problem.variables() if v.name == "p2").setInitialValue(1)
+    assert ejr_plus_degree(problem) == {"ejr_plus_degree": None}
+
+
+def test_ejr_plus_degree_no_approved_unselected_candidate():
+    # tiny w/o v2's approval of p2: p2 unsel but no approver
+    problem = make_tiny_problem()
+    v2 = problem.objectives[1]
+    del v2[next(var for var in v2 if var.name == "p2")]
+    assert ejr_plus_degree(problem) == {"ejr_plus_degree": None}
+
+
+def test_ejr_plus_degree_zero_budget_raises():
+    problem = make_tiny_problem()
+    problem.constraints["pb_constraint"].constant = 0
+    with pytest.raises(ValueError, match="PB constraint has budget 0"):
+        ejr_plus_degree(problem)
+
+
+def test_ejr_plus_degree_missing_pb_cost_raises(monkeypatch):
+    # unreachable via LP (validate_pb_constraint needs PB over all
+    # variables()) -> guard tested w/ p2 dropped from costs
+    problem = make_tiny_problem()
+    monkeypatch.setattr(
+        "muoblpanalyzers.metrics._pb_costs", lambda _: {"p1": 100.0}
+    )
+    with pytest.raises(ValueError, match="Variable p2 has no PB cost"):
+        ejr_plus_degree(problem)
+
+
+def test_ejr_plus_degree_zero_cost():
+    # tiny w/ cost[p2] 0: (100 + 0) / 125 = 0.8
+    problem = make_tiny_problem()
+    pb = problem.constraints["pb_constraint"]
+    pb.expr[next(var for var in pb if var.name == "p2")] = 0
+    assert ejr_plus_degree(problem) == {"ejr_plus_degree": 0.8}
+
+
+def test_ejr_plus_degree_skips_dummy():
+    # `__dummy` (value None, no PB cost) skipped -> tiny's 2.4
+    problem = make_tiny_problem()
+    problem.fixObjective()
+    assert "__dummy" in {v.name for v in problem.variables()}
+    assert ejr_plus_degree(problem) == {"ejr_plus_degree": 2.4}
+
+
 # --- objective weights (w = multiplicity of identical voters) ----------
 
 
@@ -467,8 +577,9 @@ def test_weighted_metrics(factory):
     #   budget_exhaustion: p1 100 / B 250 = 0.4 (weight-free)
     #   ejr strict p2: b sat 0, k=1: 0 >= 1/4*250 = 62.5 -> fail -> 1
     #   ejr up_to_best p2: b 0 + 100, k=1: 100 >= 62.5 -> ok -> 0
-    # (ignoring a's weight: 1/2, 100, 1, 50, 0.5, 0.5; avg_cost, budget
-    # exhaustion same)
+    #   ejr degree p2: b k=1: (0 + 100) / (1/4*250) = 1.6
+    # (ignoring a's weight: 1/2, 100, 1, 50, 0.5, 0.5, degree 0.8;
+    # avg_cost, budget exhaustion same)
     problem = factory()
     assert exclusion_ratio(problem) == {"exclusion_ratio": 0.25}
     assert sum_objectives(problem) == {"sum": 300}
@@ -485,6 +596,7 @@ def test_weighted_metrics(factory):
     assert budget_exhaustion(problem) == {"budget_exhaustion": 0.4}
     assert ejr_plus_strict(problem) == {"ejr_plus_strict": 1}
     assert ejr_plus_up_to_best(problem) == {"ejr_plus_up_to_best": 0}
+    assert ejr_plus_degree(problem) == {"ejr_plus_degree": pytest.approx(1.6)}
 
 
 def test_fractional_weights():
@@ -499,6 +611,8 @@ def test_fractional_weights():
     # ejr strict p2: T_v2 (sat 0) k=2.5: 0 >= 2.5/6*250 = 104.2 -> fail
     # ejr up_to_best p2: T_v2 0 + 200 k=2.5: 200 >= 104.2 ok;
     #   T_v3 100 + 200 k=3: 300 >= 3/6*250 = 125 ok -> 0
+    # ejr degree p2 ($200): T_v2 (0) k=2.5: 200 / 104.17 = 1.92;
+    #   T_v3 (100) k=3: 300 / 125 = 2.4 -> 1.92
     problem = make_weighted_objectives_problem()
     assert exclusion_ratio(problem) == {"exclusion_ratio": 2.5 / 6}
     assert sum_objectives(problem) == {"sum": 350}
@@ -517,6 +631,7 @@ def test_fractional_weights():
     assert ejr_plus(problem) == {"ejr_plus": 0}
     assert ejr_plus_strict(problem) == {"ejr_plus_strict": 1}
     assert ejr_plus_up_to_best(problem) == {"ejr_plus_up_to_best": 0}
+    assert ejr_plus_degree(problem) == {"ejr_plus_degree": pytest.approx(1.92)}
 
 
 def test_weight_counts_in_ejr_coalition():
@@ -548,6 +663,18 @@ def test_weight_counts_in_ejr_strict_coalition():
         )
 
 
+def test_weight_counts_in_ejr_degree_coalition():
+    # ejr_violation w/ v3 weight 2, v4 dropped == expanded (0.08):
+    #   n 4, v3 (sat 0) k=2: 10 / (2/4*250) = 0.08 (block end; expanded
+    #   k=1 0.16 is larger)
+    problem = make_ejr_violation_problem()
+    v1, v2, v3, _ = problem.objectives
+    v3.name = "v3"
+    problem.set_objectives([v1, v2, v3])
+    problem.set_objectives_weights({"v3": 2})
+    assert ejr_plus_degree(problem) == {"ejr_plus_degree": pytest.approx(0.08)}
+
+
 @pytest.mark.parametrize("weight", [0, -1, float("nan"), float("inf")])
 def test_invalid_weight_rejected(weight):
     problem = make_weighted_problem()
@@ -558,6 +685,7 @@ def test_invalid_weight_rejected(weight):
         ejr_plus,
         ejr_plus_strict,
         ejr_plus_up_to_best,
+        ejr_plus_degree,
         avg_satisfaction,
         avg_score_satisfaction,
         avg_cumulative_satisfaction,
@@ -603,6 +731,7 @@ def test_unnamed_or_missing_weight_defaults_to_one():
         (Metric.BUDGET_EXHAUSTION, budget_exhaustion),
         (Metric.EJR_PLUS_STRICT, ejr_plus_strict),
         (Metric.EJR_PLUS_UP_TO_BEST, ejr_plus_up_to_best),
+        (Metric.EJR_PLUS_DEGREE, ejr_plus_degree),
     ],
 )
 def test_get_metric_strategy_dispatch(metric, expected):
