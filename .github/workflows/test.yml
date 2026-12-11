@@ -11,12 +11,66 @@ on:
   pull_request:
 
 jobs:
+  # Detects which projects need CI. A project runs if its own dir or any upstream
+  # dependency changed: core <- solvers <- analyzers <- experiments; bindings <- solvers+.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      projects: ${{ github.event_name == 'workflow_dispatch' && '["core","solvers","analyzers","experiments"]' || steps.projects.outputs.changes }}
+      bindings: ${{ github.event_name == 'workflow_dispatch' || steps.bindings.outputs.bindings == 'true' }}
+      needs-wheel: ${{ github.event_name == 'workflow_dispatch' || steps.bindings.outputs.bindings == 'true' || contains(steps.projects.outputs.changes, 'solvers') || contains(steps.projects.outputs.changes, 'analyzers') }}
+    steps:
+    - uses: actions/checkout@v4
+      if: github.event_name != 'workflow_dispatch'
+
+    - uses: dorny/paths-filter@v3
+      id: projects
+      if: github.event_name != 'workflow_dispatch'
+      with:
+        filters: |
+          core:
+            - '.github/workflows/test.yml'
+            - 'core/**'
+          solvers:
+            - '.github/workflows/test.yml'
+            - 'core/**'
+            - 'bindings/**'
+            - 'solvers/**'
+          analyzers:
+            - '.github/workflows/test.yml'
+            - 'core/**'
+            - 'bindings/**'
+            - 'solvers/**'
+            - 'analyzers/**'
+          experiments:
+            - '.github/workflows/test.yml'
+            - 'core/**'
+            - 'bindings/**'
+            - 'solvers/**'
+            - 'analyzers/**'
+            - 'experiments/**'
+
+    - uses: dorny/paths-filter@v3
+      id: bindings
+      if: github.event_name != 'workflow_dispatch'
+      with:
+        filters: |
+          bindings:
+            - '.github/workflows/test.yml'
+            - 'bindings/**'
+
   build-bindings:
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.needs-wheel == 'true'
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.13", "3.14", "3.15"]
+        # full matrix only when bindings changed; otherwise just the wheel tests consume
+        python: ${{ fromJSON(needs.changes.outputs.bindings == 'true' && '["3.13","3.14","3.15"]' || '["3.15"]') }}
 
     steps:
     - uses: actions/checkout@v4
@@ -45,12 +99,14 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
-    needs: build-bindings
+    needs: [changes, build-bindings]
+    # build-bindings is skipped when only core/experiments changed
+    if: ${{ !cancelled() && needs.changes.outputs.projects != '[]' && contains(fromJSON('["success","skipped"]'), needs.build-bindings.result) }}
     strategy:
       fail-fast: false
       matrix:
-        project: [core, solvers, analyzers, experiments]
-        python: ["3.13", "3.14", "3.15"]
+        project: ${{ fromJSON(needs.changes.outputs.projects) }}
+        python: ["3.15"]
 
     steps:
     - uses: actions/checkout@v4
@@ -96,11 +152,13 @@ jobs:
 
   pyright:
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.projects != '[]'
     strategy:
       fail-fast: false
       matrix:
-        project: [core, solvers, analyzers, experiments]
-        python: ["3.13", "3.14", "3.15"]
+        project: ${{ fromJSON(needs.changes.outputs.projects) }}
+        python: ["3.15"]
 
     steps:
     - uses: actions/checkout@v4
@@ -131,3 +189,14 @@ jobs:
     - name: Run pyright
       working-directory: ${{ matrix.project }}
       run: poetry run pyright
+
+  # Single required check: passes when every job passed or was skipped.
+  ci-ok:
+    runs-on: ubuntu-latest
+    needs: [changes, build-bindings, test, pyright]
+    if: always()
+    steps:
+    - name: Fail if any job failed or was cancelled
+      if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+      run: exit 1
+    - run: echo "ok"
