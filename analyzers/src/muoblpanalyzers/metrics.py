@@ -251,24 +251,28 @@ def instance_size(problem: MultiObjectiveLpProblem) -> dict:
     return {"size": len(problem.variables())}
 
 
-def ejr_plus(problem: MultiObjectiveLpProblem) -> dict:
+def _ejr_plus_failures(
+    problem: MultiObjectiveLpProblem,
+    up_to_one: bool,
+    satisfaction: list[float] | None = None,
+) -> list[str]:
+    # pabulib ejr_plus_violations: unselected p fails if some coalition of
+    # its approvers (k lowest-satisfied, k = Σ w) has sat < k/n·B (- cost_p
+    # if up_to_one). `satisfaction` aligned w/ problem.objectives (default
+    # obj.value()). Objective-only vars ignored (as native). Costs from the
+    # PB constraint only (other constraints may use other coefs)
     # TODO: Check if utility was COST based
-    # TODO: Introduce metric options, i.e., pass up_to_one as config parameter
-    up_to_one = True
-
-    costs: dict[str, int] = {
-        candidate.name: cost
-        for constraint in problem.constraints.values()
-        for candidate, cost in constraint.items()
-    }
-
-    total_budget = abs(validate_pb_constraint(problem).constant)
-
+    costs = _pb_costs(problem) if up_to_one else {}
+    budget = _budget(problem)
+    if satisfaction is None:
+        satisfaction = [cast(float, obj.value()) for obj in problem.objectives]
     # (voter, satisfaction, weight); weight w == w identical voters
     voter_satisfaction = sorted(
         [
-            (voter, cast(float, voter.value()), _weight(problem, voter))
-            for voter in problem.objectives
+            (voter, sat, _weight(problem, voter))
+            for voter, sat in zip(
+                problem.objectives, satisfaction, strict=True
+            )
         ],
         key=lambda v_sat_w: v_sat_w[1],
     )
@@ -276,23 +280,36 @@ def ejr_plus(problem: MultiObjectiveLpProblem) -> dict:
     failures = []
 
     for project in problem.variables():
-        if project.value() == 1:  # skip elected
+        if project.name == "__dummy" or project.value() == 1:
             continue
+        cost = costs[project.name] if up_to_one else 0
         coalition_size = 0
-        for voter, satisfaction, weight in voter_satisfaction:
+        for voter, sat, weight in voter_satisfaction:
             # if voter approved of project
             if project in voter:
                 # w identical voters share satisfaction: checking only the
                 # largest coalition (strictest threshold) is equivalent
                 coalition_size += weight
-                ejr_satisfied = satisfaction >= (
-                    coalition_size / voter_count
-                ) * total_budget - (costs[project.name] if up_to_one else 0)
+                ejr_satisfied = (
+                    sat >= (coalition_size / voter_count) * budget - cost
+                )
                 if not ejr_satisfied:
                     failures.append(project.name)
                     break
 
-    return {"ejr_plus": len(failures)}
+    return failures
+
+
+def ejr_plus(problem: MultiObjectiveLpProblem) -> dict:
+    # EJR+ up to one project
+    return {"ejr_plus": len(_ejr_plus_failures(problem, up_to_one=True))}
+
+
+def ejr_plus_strict(problem: MultiObjectiveLpProblem) -> dict:
+    # pabulib ejr_plus_violations(up_to_one=False): no "- cost_p"
+    return {
+        "ejr_plus_strict": len(_ejr_plus_failures(problem, up_to_one=False))
+    }
 
 
 PYTHON_STRATEGIES: dict[Metric, Callable[[MultiObjectiveLpProblem], dict]] = {
@@ -310,4 +327,5 @@ PYTHON_STRATEGIES: dict[Metric, Callable[[MultiObjectiveLpProblem], dict]] = {
     ),
     Metric.AVG_COST: avg_cost,
     Metric.BUDGET_EXHAUSTION: budget_exhaustion,
+    Metric.EJR_PLUS_STRICT: ejr_plus_strict,
 }

@@ -14,6 +14,7 @@ from muoblpanalyzers.metrics import (
     avg_score_satisfaction,
     budget_exhaustion,
     ejr_plus,
+    ejr_plus_strict,
     exclusion_ratio,
     get_metric_strategy,
     get_metrics,
@@ -332,6 +333,53 @@ def test_ejr_plus_violated():
     assert ejr_plus(problem) == {"ejr_plus": 1}
 
 
+@pytest.mark.parametrize(
+    ("factory", "expected"),
+    [
+        # p2 unsel; v2 (sat 100) k=1, n 2: 100 >= 1/2*250 = 125? no
+        (make_tiny_problem, 1),
+        # p2 unsel; v3 (sat 0) k=1, n 4: 0 >= 1/4*250 = 62.5? no
+        (make_ejr_violation_problem, 1),
+        # p1: v1 (sat 0) k=1, n 3: 0 >= 1/3*250? no; p2: v2 (0) same -> 2
+        (make_all_excluded_problem, 2),
+        # p3 unsel (B 100), approvers v2 (sat 20), v3 (30), n 3:
+        #   v2 k=1: 20 >= 1/3*100 = 33.3? no
+        (make_none_excluded_problem, 1),
+        # p2 unsel; v2 (sat 0) k=1, n 4: 0 >= 1/4*25? no. p4 (unsel,
+        # objective-only) ignored -> 1
+        (make_objective_only_variable_problem, 1),
+        # B 100 (total_budget), n 6; unsel p2: v2 (0) k=1: 0 >= 100/6? no;
+        # p4: v4 (0) no; p5: v6 (0) no -> 3
+        (make_multi_constraint_problem, 3),
+    ],
+)
+def test_ejr_plus_strict(factory, expected):
+    assert ejr_plus_strict(factory()) == {"ejr_plus_strict": expected}
+
+
+def test_ejr_plus_cost_from_pb_constraint_only():
+    # tiny + non-PB constraint w/ another coef for p2 (added after PB):
+    # cost must come from PB (200), not the last constraint (5)
+    #   up_to_one: v2 100 >= 1/2*250 - 200 = -75 -> ok -> 0
+    #   (last-wins bug: 100 >= 125 - 5 = 120 -> 1)
+    #   strict: 100 >= 125 -> no -> 1 (cost-free)
+    problem = make_tiny_problem()
+    p2 = next(v for v in problem.variables() if v.name == "p2")
+    problem += 5 * p2 <= 5, "p2_cap"
+    assert ejr_plus(problem) == {"ejr_plus": 0}
+    assert ejr_plus_strict(problem) == {"ejr_plus_strict": 1}
+
+
+def test_ejr_plus_skips_dummy():
+    # pulp's fixObjective (inside solve) adds `__dummy` (value None, no PB
+    # cost, no approvers) to variables(): skipped, no KeyError
+    problem = make_tiny_problem()
+    problem.fixObjective()
+    assert "__dummy" in {v.name for v in problem.variables()}
+    assert ejr_plus(problem) == {"ejr_plus": 0}
+    assert ejr_plus_strict(problem) == {"ejr_plus_strict": 1}
+
+
 # --- objective weights (w = multiplicity of identical voters) ----------
 
 
@@ -348,6 +396,7 @@ def test_weighted_metrics(factory):
     #   avg_cumulative_score: (3*(100/100)/(100/100) + 0) / 4 = 0.75
     #   avg_cost: p1 sel, cost 100 / 1 = 100 (weight-free)
     #   budget_exhaustion: p1 100 / B 250 = 0.4 (weight-free)
+    #   ejr strict p2: b sat 0, k=1: 0 >= 1/4*250 = 62.5 -> fail -> 1
     # (ignoring a's weight: 1/2, 100, 1, 50, 0.5, 0.5; avg_cost, budget
     # exhaustion same)
     problem = factory()
@@ -364,6 +413,7 @@ def test_weighted_metrics(factory):
     }
     assert avg_cost(problem) == {"avg_cost": 100.0}
     assert budget_exhaustion(problem) == {"budget_exhaustion": 0.4}
+    assert ejr_plus_strict(problem) == {"ejr_plus_strict": 1}
 
 
 def test_fractional_weights():
@@ -375,6 +425,7 @@ def test_fractional_weights():
     #   T_v3 (100/100) / (100/100 + 200/200) = 0.5 -> (3*1 + 0.5*0.5) / 6
     # avg_cost: p1 sel, cost 100 / 1 (weight-free)
     # budget_exhaustion: p1 100 / B 250 (weight-free)
+    # ejr strict p2: T_v2 (sat 0) k=2.5: 0 >= 2.5/6*250 = 104.2 -> fail
     problem = make_weighted_objectives_problem()
     assert exclusion_ratio(problem) == {"exclusion_ratio": 2.5 / 6}
     assert sum_objectives(problem) == {"sum": 350}
@@ -391,6 +442,7 @@ def test_fractional_weights():
     assert avg_cost(problem) == {"avg_cost": 100.0}
     assert budget_exhaustion(problem) == {"budget_exhaustion": 0.4}
     assert ejr_plus(problem) == {"ejr_plus": 0}
+    assert ejr_plus_strict(problem) == {"ejr_plus_strict": 1}
 
 
 def test_weight_counts_in_ejr_coalition():
@@ -408,6 +460,20 @@ def test_weight_counts_in_ejr_coalition():
         assert ejr_plus(problem) == {"ejr_plus": expected}, weight
 
 
+def test_weight_counts_in_ejr_strict_coalition():
+    # tiny (p2 unsel, B 250, approver v2 sat 100) w/ v1 weight w:
+    #   n = w + 1, k = 1: 100 >= 1/(w+1)*250? w=1: 125 -> fail;
+    #   w=1.5: 100 -> ok (equality); w=3: 62.5 -> ok
+    problem = make_tiny_problem()
+    v1, v2 = problem.objectives
+    v1.name, v2.name = "v1", "v2"
+    for weight, expected in [(1, 1), (1.5, 0), (3, 0)]:
+        problem.set_objectives_weights({"v1": weight})
+        assert ejr_plus_strict(problem) == {"ejr_plus_strict": expected}, (
+            weight
+        )
+
+
 @pytest.mark.parametrize("weight", [0, -1, float("nan"), float("inf")])
 def test_invalid_weight_rejected(weight):
     problem = make_weighted_problem()
@@ -416,6 +482,7 @@ def test_invalid_weight_rejected(weight):
         exclusion_ratio,
         sum_objectives,
         ejr_plus,
+        ejr_plus_strict,
         avg_satisfaction,
         avg_score_satisfaction,
         avg_cumulative_satisfaction,
@@ -459,6 +526,7 @@ def test_unnamed_or_missing_weight_defaults_to_one():
         ),
         (Metric.AVG_COST, avg_cost),
         (Metric.BUDGET_EXHAUSTION, budget_exhaustion),
+        (Metric.EJR_PLUS_STRICT, ejr_plus_strict),
     ],
 )
 def test_get_metric_strategy_dispatch(metric, expected):

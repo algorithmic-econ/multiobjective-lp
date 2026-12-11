@@ -26,7 +26,7 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
 | 04 | AVG_CUMULATIVE_SCORE_SATISFACTION | [metric-04-avg-cumulative-score-satisfaction-plan.md](archive/metric-04-avg-cumulative-score-satisfaction-plan.md) | 00 | [x] |
 | 05 | AVG_COST | [metric-05-avg-cost-plan.md](archive/metric-05-avg-cost-plan.md) | 00 | [x] |
 | 06 | BUDGET_EXHAUSTION | [metric-06-budget-exhaustion-plan.md](archive/metric-06-budget-exhaustion-plan.md) | 00 | [x] |
-| 07 | EJR+ strict (up_to_one=False) | [metric-07-ejr-plus-strict-plan.md](metric-07-ejr-plus-strict-plan.md) | 00 | [ ] |
+| 07 | EJR+ strict (up_to_one=False) | [metric-07-ejr-plus-strict-plan.md](archive/metric-07-ejr-plus-strict-plan.md) | 00 | [x] |
 | 08 | EJR+ up to best | [metric-08-ejr-plus-up-to-best-plan.md](metric-08-ejr-plus-up-to-best-plan.md) | 00, 07 | [ ] |
 | 09 | EJR_PLUS_DEGREE | [metric-09-ejr-plus-degree-plan.md](metric-09-ejr-plus-degree-plan.md) | 00 | [ ] |
 | 10 | POWER_INEQUALITY | [metric-10-power-inequality-plan.md](metric-10-power-inequality-plan.md) | 00 | [ ] |
@@ -78,3 +78,10 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
   `test_invalid_weight_rejected`'s "unaffected" block.
 - 06: `_budget(problem)` added (= `abs(PB constant)`, no 0-check; caller
   decides — budget_exhaustion raises on 0). Reuse in EJR+ variants.
+- 07: `_ejr_plus_failures(problem, up_to_one, satisfaction=None) ->
+  list[str]` (satisfaction aligned w/ `problem.objectives`; 08 passes
+  sat + max unselected util). Costs only via `_pb_costs` (only when
+  up_to_one); `__dummy` skipped; objective-only vars ignored (= native).
+  NATIVE `ejr_plus` still has last-wins cost bug (all constraints) →
+  fix in native follow-up (python fixed; differs only if a non-PB
+  constraint has other coefs — never in generated LPs).
