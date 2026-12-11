@@ -16,6 +16,7 @@ class Metric(StrEnum):
     AVG_COST = "AVG_COST"
     BUDGET_EXHAUSTION = "BUDGET_EXHAUSTION"
     EJR_PLUS_STRICT = "EJR_PLUS_STRICT"
+    EJR_PLUS_UP_TO_BEST = "EJR_PLUS_UP_TO_BEST"
     # native (C++ bindings) twin of EXCLUSION_RATIO
     EXCLUSION_RATIO_NATIVE = "EXCLUSION_RATIO_NATIVE"
     # native (C++ bindings) twin of EJR_PLUS
