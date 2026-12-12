@@ -524,6 +524,131 @@ def strong_ejr_plus_strict(problem: MultiObjectiveLpProblem) -> dict:
     }
 
 
+def _ejr_timestamp(
+    voters: list[tuple[float, dict[str, float]]],
+    costs: dict[str, float],
+    extended: set[str],
+    candidate: str,
+) -> float:
+    # pabulib compute_ejr_timestamp(include_cand=True): per-voter pay at
+    # which c's approvers buy c. Voters pay u_x * q_x for x in W ∪ {c}, q_x
+    # = min(cost_x / Σ_{active} w·u_x, c's). Rounds (= pabulib): drop all
+    # voters paying >= ts; none -> ts = max pay, drop that voter; until no
+    # approver of c is left. Weight w == w identical voters (same pay,
+    # dropped together; prices only rise -> same fixpoints). Only voters
+    # w/ a changed q_x repriced (a lazy heap bloated w/ stale entries: 10^8
+    # pushes on waw 2023). u <= 0 terms skipped (pabulib sat > 0); c w/o
+    # approver -> inf
+    utilities = [
+        (weight, [(x, u) for x, u in util.items() if x in extended and u > 0])
+        for weight, util in voters
+    ]
+    utilities = [(weight, items) for weight, items in utilities if items]
+    sat = dict.fromkeys(extended, 0.0)
+    approvers: dict[str, list[int]] = {x: [] for x in extended}
+    for i, (weight, items) in enumerate(utilities):
+        for x, u in items:
+            sat[x] += weight * u
+            approvers[x].append(i)
+    left = {x: len(voters_x) for x, voters_x in approvers.items()}
+    if not left[candidate]:
+        return math.inf
+
+    def prices() -> dict[str, float]:
+        candidate_price = costs[candidate] / sat[candidate]
+        return {
+            x: min(costs[x] / s, candidate_price) if s > 0 else candidate_price
+            for x, s in sat.items()
+        }
+
+    def pay(i: int) -> float:
+        return sum(u * price[x] for x, u in utilities[i][1])
+
+    price = prices()
+    pays = [pay(i) for i in range(len(utilities))]
+    active = set(range(len(utilities)))
+    timestamp = math.inf
+    while left[candidate]:
+        out = [i for i in active if pays[i] >= timestamp]
+        if not out:
+            top = max(active, key=pays.__getitem__)
+            timestamp = pays[top]
+            out = [top]
+        for i in out:
+            active.remove(i)
+            weight, items = utilities[i]
+            for x, u in items:
+                left[x] -= 1
+                # exact 0 once nobody approves x (no float residue)
+                sat[x] = sat[x] - weight * u if left[x] else 0.0
+        if not left[candidate]:
+            break
+        old, price = price, prices()
+        changed = [x for x in extended if price[x] != old[x]]
+        if len(changed) == len(extended):
+            affected = active
+        else:
+            affected = {j for x in changed for j in approvers[x]} & active
+        for j in affected:
+            pays[j] = pay(j)
+    return timestamp
+
+
+def comparative_ejr_plus(problem: MultiObjectiveLpProblem) -> dict:
+    # pabulib comparative_ejr_plus_violations. ts = `_ejr_timestamp` (W for
+    # selected, W ∪ {c} for unselected c). Per unsel c2, drop sel c1 by
+    # desc ts (tie: name, = pabulib Project order): count c1 if c2 then
+    # fits in B and ts[c2] < ts[c1]. ts_below_share: unsel c2 w/ ts <
+    # B / Σ w (pabulib `strong_ejr_failures_up_to_one`, renamed: not
+    # metric-11's strong EJR+). Candidates as `_strong_ejr_plus_failures`
+    costs = _pb_costs(problem)
+    selected = _selected(problem)
+    for name in sorted(selected):
+        if name not in costs:
+            raise ValueError(f"Selected variable {name} has no PB cost")
+    candidates = [
+        var.name
+        for var in problem.variables()
+        if var.name != "__dummy" and var.value() != 1
+    ]
+    # unreachable (validate_pb_constraint covers variables()), defensive
+    for name in sorted(candidates):
+        if name not in costs:
+            raise ValueError(f"Variable {name} has no PB cost")
+    budget = _budget(problem)
+    share = budget / _voter_count(problem)
+    voters = [
+        (_weight(problem, obj), {var.name: coef for var, coef in obj.items()})
+        for obj in problem.objectives
+    ]
+    timestamps = {
+        name: _ejr_timestamp(voters, costs, selected, name)
+        for name in selected
+    }
+    by_timestamp = sorted(selected, key=lambda name: (-timestamps[name], name))
+    selected_cost = sum(costs[name] for name in by_timestamp)
+    failures = 0
+    below_share = 0
+    for candidate in candidates:
+        timestamp = _ejr_timestamp(
+            voters, costs, selected | {candidate}, candidate
+        )
+        total = selected_cost
+        for name in by_timestamp:
+            total -= costs[name]
+            if (
+                total + costs[candidate] <= budget
+                and timestamp < timestamps[name]
+            ):
+                failures += 1
+        if timestamp < share:
+            below_share += 1
+    return {
+        "comparative_ejr_plus": failures,
+        "comparative_ejr_plus_ts_below_share": below_share,
+    }
+
+
 PYTHON_STRATEGIES: dict[Metric, Callable[[MultiObjectiveLpProblem], dict]] = {
     Metric.EXCLUSION_RATIO: exclusion_ratio,
     Metric.SUM_OBJECTIVES: sum_objectives,
@@ -545,4 +670,5 @@ PYTHON_STRATEGIES: dict[Metric, Callable[[MultiObjectiveLpProblem], dict]] = {
     Metric.POWER_INEQUALITY: power_inequality,
     Metric.STRONG_EJR_PLUS: strong_ejr_plus,
     Metric.STRONG_EJR_PLUS_STRICT: strong_ejr_plus_strict,
+    Metric.COMPARATIVE_EJR_PLUS: comparative_ejr_plus,
 }

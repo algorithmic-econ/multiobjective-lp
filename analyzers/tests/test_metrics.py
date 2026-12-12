@@ -14,7 +14,12 @@ from muoblpanalyzers.metrics import (
     avg_cumulative_score_satisfaction,
     avg_satisfaction,
     avg_score_satisfaction,
+    _ejr_timestamp,
+    _pb_costs,
+    _selected,
+    _weight,
     budget_exhaustion,
+    comparative_ejr_plus,
     ejr_plus,
     ejr_plus_degree,
     ejr_plus_strict,
@@ -39,6 +44,7 @@ from .fixtures.problem_factories import (
     make_non_pb_coef_problem,
     make_none_excluded_problem,
     make_objective_only_variable_problem,
+    make_random_problem,
     make_tiny_problem,
     make_weighted_objectives_problem,
     make_weighted_problem,
@@ -798,6 +804,222 @@ def test_strong_ejr_plus_skips_dummy():
     assert strong_ejr_plus_strict(problem) == {"strong_ejr_plus_strict": 1}
 
 
+# --- comparative EJR+ ----------------------------------------------------
+# ts[c] (W ∪ {c}): voters pay u_x * min(price_x, price_c), price_x = cost_x
+# / Σ_{active} w·u_x; pop max payer, ts = min popped pay, until no
+# c-approver left. Per unsel c2, drop sel c1 by desc ts: count if c2 then
+# fits and ts[c2] < ts[c1]. below_share: ts[c2] < B / n
+
+
+def _ejr_timestamp_oracle(
+    voters: list[tuple[float, dict[str, float]]],
+    costs: Mapping[str, float],
+    extended: set[str],
+    candidate: str,
+) -> float:
+    # pabulib compute_ejr_timestamp2 (O(n²), batch rounds) w/ weights
+    utilities = [
+        (w, {x: u for x, u in util.items() if x in extended and u > 0})
+        for w, util in voters
+    ]
+    sat = {
+        x: sum(w * items.get(x, 0) for w, items in utilities) for x in extended
+    }
+    active = set(range(len(utilities)))
+    approvers = {i for i in active if candidate in utilities[i][1]}
+    timestamp = float("inf")
+    while approvers:
+        candidate_price = costs[candidate] / sat[candidate]
+        pays = {
+            i: sum(
+                u * min(costs[x] / sat[x], candidate_price)
+                for x, u in utilities[i][1].items()
+            )
+            for i in sorted(active)
+        }
+        out = {i for i, pay in pays.items() if pay >= timestamp}
+        if not out:
+            top = max(pays, key=lambda i: pays[i])
+            timestamp = pays[top]
+            out = {top}
+        for i in out:
+            active.remove(i)
+            approvers.discard(i)
+            w, items = utilities[i]
+            for x, u in items.items():
+                sat[x] -= w * u
+    return timestamp
+
+
+@pytest.mark.parametrize("seed", range(60))
+def test_ejr_timestamp_matches_oracle(seed):
+    # incremental repricing + lazy heap == full repricing each round
+    problem = make_random_problem(seed)
+    costs = _pb_costs(problem)
+    selected = _selected(problem)
+    voters = [
+        (_weight(problem, obj), {var.name: coef for var, coef in obj.items()})
+        for obj in problem.objectives
+    ]
+    for candidate in sorted(costs):
+        extended = selected | {candidate}
+        assert _ejr_timestamp(
+            voters, costs, extended, candidate
+        ) == pytest.approx(
+            _ejr_timestamp_oracle(voters, costs, extended, candidate),
+            rel=1e-12,
+        ), candidate
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_comparative_ejr_plus_weight_is_multiplicity(seed):
+    # weights doubled to ints (1..6): voter w/ weight w == w unweighted
+    # copies
+    weighted = make_random_problem(seed)
+    weights = {name: 2 * w for name, w in weighted.objectives_weights.items()}
+    weighted.set_objectives_weights(weights)
+    expanded = make_random_problem(seed)
+    expanded.set_objectives([
+        LpAffineExpression(obj, name=f"{obj.name}_{k}")
+        for obj in expanded.objectives
+        for k in range(int(weights[cast(str, obj.name)]))
+    ])
+    expanded.set_objectives_weights({})
+    assert comparative_ejr_plus(weighted) == comparative_ejr_plus(expanded)
+
+
+def _party_list_problem(
+    parties: Sequence[int],
+    k: int,
+    outcome: Sequence[int],
+    weighted: bool = False,
+) -> MultiObjectiveLpProblem:
+    # pabulib comparative_ejr_plus_violations_test: k projects ($1) per
+    # party, B k; party j voters approve (u 1) only party j's projects;
+    # first outcome[j] of them selected. weighted: 1 voter / party, w = size
+    projects = [
+        [LpVariable(f"p{j}_{i}", cat="Binary") for i in range(k)]
+        for j in range(len(parties))
+    ]
+    for party, chosen in zip(projects, outcome, strict=True):
+        for i, var in enumerate(party):
+            var.setInitialValue(1 if i < chosen else 0)
+    objectives = []
+    weights = {}
+    for j, (size, party) in enumerate(zip(parties, projects, strict=True)):
+        for i in range(1 if weighted else size):
+            name = f"party{j}" if weighted else f"v{j}_{i}"
+            objectives.append(
+                LpAffineExpression(dict.fromkeys(party, 1), name=name)
+            )
+            weights[name] = size if weighted else 1
+    problem = MultiObjectiveLpProblem(
+        "party_list", objectives=objectives, objectives_weights=weights
+    )
+    problem += (
+        LpAffineExpression({var: 1 for party in projects for var in party})
+        <= k,
+        "pb_constraint",
+    )
+    return problem
+
+
+# parties A 20, B 30, C 50 voters; k = B = 10; n 100, share 0.1
+@pytest.mark.parametrize("weighted", [False, True])
+@pytest.mark.parametrize(
+    ("outcome", "expected", "expected_below"),
+    [
+        # proportional: sel ts all 0.1 (each party pays its own share,
+        #   e.g. A-sel: A 2/20, B 3*min(1/30, 1/20), C 5/50); unsel ts
+        #   A 3/20, B 4/30, C 6/50 > 0.1 -> 0 / 0
+        ([2, 3, 5], 0, 0),
+        # sel ts: A 3/20 = .15 (A pays most), C 6/50 = .12, B 1/30 (A .1,
+        #   C .12 out first). unsel ts: A 4/20 = .2; B 2/30 = .067 (C .12,
+        #   A .1 out first); C 7/50 = .14
+        #   order A, A, A, C x6, B: each unsel B fits after every drop
+        #   and < A, C -> 9 * 9 = 81; unsel C .14 < A .15 -> 4 * 3 = 12
+        #   -> 93 (pabulib comment says 81: misses C). below: 9 B
+        ([3, 1, 6], 93, 9),
+    ],
+)
+def test_comparative_ejr_plus_party_list(
+    outcome, expected, expected_below, weighted
+):
+    problem = _party_list_problem([20, 30, 50], 10, outcome, weighted)
+    assert comparative_ejr_plus(problem) == {
+        "comparative_ejr_plus": expected,
+        "comparative_ejr_plus_ts_below_share": expected_below,
+    }
+
+
+@pytest.mark.parametrize("weighted", [False, True])
+def test_comparative_ejr_plus_party_list_444(weighted):
+    # pabulib's [4, 2, 5] (52) exceeds B (11 > 10) -> [4, 2, 4]
+    # sel ts: A 4/20 = .2, C .08 (A, C tie, both out), B 2/30 (A .13,
+    #   C .08 out first). unsel ts: A 5/20; B 3/30 = .1 (A .13 out); C
+    #   5/50 = .1 (A, B .08, .04)
+    # order A x4, C x4, B x2: unsel B, C .1 < A .2 only, fit -> (8 + 6) * 4
+    # = 56. below: ts .1 vs share .1 -> float tie, not asserted
+    problem = _party_list_problem([20, 30, 50], 10, [4, 2, 4], weighted)
+    assert comparative_ejr_plus(problem)["comparative_ejr_plus"] == 56
+
+
+def test_comparative_ejr_plus_no_selection():
+    # all_excluded (none sel, B 250, n 3): no c1 -> 0
+    # ts p1 ($100, v1 v2 u 100): price .5 -> 50 each -> 50 < 83.3
+    # ts p2 ($200, v2 v3 u 200): price .5 -> 100 >= 83.3 -> below 1
+    assert comparative_ejr_plus(make_all_excluded_problem()) == {
+        "comparative_ejr_plus": 0,
+        "comparative_ejr_plus_ts_below_share": 1,
+    }
+
+
+def test_comparative_ejr_plus_without_approvers():
+    # sel p1 ($1) no approver -> ts inf; c ($1, v1 u 1): p1 dropped,
+    #   v1 pays 1 -> ts 1; d ($1) no approver -> ts inf (never counted)
+    # B 1, n 1: c: drop p1 -> 0 + 1 <= 1, 1 < inf -> 1; below: 1 < 1 no
+    problem = _strong_ejr_problem(
+        [{"c": 1}], {"p1": 1, "c": 1, "d": 1}, {"p1"}, 1
+    )
+    assert comparative_ejr_plus(problem) == {
+        "comparative_ejr_plus": 1,
+        "comparative_ejr_plus_ts_below_share": 0,
+    }
+
+
+@pytest.mark.parametrize(
+    ("utilities", "expected"),
+    [
+        # sel x ($3), y ($1): v1 u 3, 1 -> prices 1 -> ts both 4 (tie);
+        # c ($2, v2 u 2): v1 4 out, v2 2 -> ts 2. B 4: by name x, y:
+        #   drop x: 1 + 2 <= 4 ok, drop y: ok -> 2
+        ({"x": 3, "y": 1}, 2),
+        # costs swapped (x $1, y $3): drop x: 3 + 2 > 4; drop y: ok -> 1
+        ({"x": 1, "y": 3}, 1),
+    ],
+)
+def test_comparative_ejr_plus_tie_by_name(utilities, expected):
+    problem = _strong_ejr_problem(
+        [utilities, {"c": 2}], {**utilities, "c": 2}, {"x", "y"}, 4
+    )
+    assert comparative_ejr_plus(problem)["comparative_ejr_plus"] == expected
+
+
+def test_comparative_ejr_plus_objective_only_selected_raises():
+    with pytest.raises(ValueError, match="Selected variable p3 has no"):
+        comparative_ejr_plus(make_objective_only_variable_problem())
+
+
+def test_comparative_ejr_plus_missing_pb_cost_raises(monkeypatch):
+    # unreachable via LP -> guard tested w/ p2 dropped from costs
+    problem = make_tiny_problem()
+    monkeypatch.setattr(
+        "muoblpanalyzers.metrics._pb_costs", lambda _: {"p1": 100.0}
+    )
+    with pytest.raises(ValueError, match="Variable p2 has no PB cost"):
+        comparative_ejr_plus(problem)
+
+
 # --- objective weights (w = multiplicity of identical voters) ----------
 
 
@@ -821,8 +1043,11 @@ def test_weighted_metrics(factory):
     #     -> (3*(1/3)**2 + 1) / 4 = 1/3
     #   strong p2: thr 62.5, sat p1 3*100, p2 100 -> price p1 1/3, p2 1
     #     up: a 33.3, b 100 out -> 0; strict: a 33.3, b 0 -> fail -> 1
+    #   comparative: ts p1 (sat 300) a 100/3; ts p2 (price 1) b 100 out
+    #     -> 100; 100 < 33.3 no -> 0; below: 100 < 62.5 no -> 0
     # (ignoring a's weight: 1/2, 100, 1, 50, 0.5, 0.5, degree 0.8, power 1,
-    # strong 1 (thr 125, b 100 stays); avg_cost, budget exhaustion same)
+    # strong 1 (thr 125, b 100 stays), comparative below 1 (100 < 125);
+    # avg_cost, budget exhaustion same)
     problem = factory()
     assert exclusion_ratio(problem) == {"exclusion_ratio": 0.25}
     assert sum_objectives(problem) == {"sum": 300}
@@ -845,6 +1070,10 @@ def test_weighted_metrics(factory):
     }
     assert strong_ejr_plus(problem) == {"strong_ejr_plus": 0}
     assert strong_ejr_plus_strict(problem) == {"strong_ejr_plus_strict": 1}
+    assert comparative_ejr_plus(problem) == {
+        "comparative_ejr_plus": 0,
+        "comparative_ejr_plus_ts_below_share": 0,
+    }
 
 
 def test_fractional_weights():
@@ -865,6 +1094,9 @@ def test_fractional_weights():
     #   -> x/m 12/7, 0 -> (3.5 * (5/7)**2 + 2.5) / 6 = 5/7
     # strong p2: thr 250/6, sat p1 350, p2 600 -> price 2/7, 1/3
     #   up: T_v2 66.7, T_v3 95.2 out -> 0; strict: 28.6, 0 -> fail -> 1
+    # comparative: ts p1 (price 2/7): T_v1 28.6 out, T_v3 200 out -> 28.6
+    #   ts p2 (price p2 1/3, p1 2/7): T_v3 95.2 out; p1 300, p2 500 ->
+    #   T_v2 200 * 0.4 = 80 out -> 80; 80 < 28.6 no -> 0; 80 < 41.7 no
     problem = make_weighted_objectives_problem()
     assert exclusion_ratio(problem) == {"exclusion_ratio": 2.5 / 6}
     assert sum_objectives(problem) == {"sum": 350}
@@ -889,6 +1121,10 @@ def test_fractional_weights():
     }
     assert strong_ejr_plus(problem) == {"strong_ejr_plus": 0}
     assert strong_ejr_plus_strict(problem) == {"strong_ejr_plus_strict": 1}
+    assert comparative_ejr_plus(problem) == {
+        "comparative_ejr_plus": 0,
+        "comparative_ejr_plus_ts_below_share": 0,
+    }
 
 
 def test_weight_counts_in_ejr_coalition():
@@ -946,6 +1182,7 @@ def test_invalid_weight_rejected(weight):
         power_inequality,
         strong_ejr_plus,
         strong_ejr_plus_strict,
+        comparative_ejr_plus,
         avg_satisfaction,
         avg_score_satisfaction,
         avg_cumulative_satisfaction,
@@ -995,6 +1232,7 @@ def test_unnamed_or_missing_weight_defaults_to_one():
         (Metric.POWER_INEQUALITY, power_inequality),
         (Metric.STRONG_EJR_PLUS, strong_ejr_plus),
         (Metric.STRONG_EJR_PLUS_STRICT, strong_ejr_plus_strict),
+        (Metric.COMPARATIVE_EJR_PLUS, comparative_ejr_plus),
     ],
 )
 def test_get_metric_strategy_dispatch(metric, expected):

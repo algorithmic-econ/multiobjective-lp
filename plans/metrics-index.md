@@ -31,7 +31,7 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
 | 09 | EJR_PLUS_DEGREE | [metric-09-ejr-plus-degree-plan.md](archive/metric-09-ejr-plus-degree-plan.md) | 00 | [x] |
 | 10 | POWER_INEQUALITY | [metric-10-power-inequality-plan.md](archive/metric-10-power-inequality-plan.md) | 00 | [x] |
 | 11 | STRONG_EJR_PLUS (+ _STRICT) | [metric-11-strong-ejr-plus-plan.md](archive/metric-11-strong-ejr-plus-plan.md) | 00 | [x] |
-| 12 | COMPARATIVE_EJR_PLUS | [metric-12-comparative-ejr-plus-plan.md](metric-12-comparative-ejr-plus-plan.md) | 00 | [ ] |
+| 12 | COMPARATIVE_EJR_PLUS | [metric-12-comparative-ejr-plus-plan.md](archive/metric-12-comparative-ejr-plus-plan.md) | 00 | [x] |
 
 ## Notes for future sessions (from done plans)
 - 00: helpers in `metrics.py`: `_weight(problem, objective)` (float,
@@ -111,3 +111,11 @@ Not planned: `dominance_margin` (compares 2 outcomes), `jr_violations`
   300 seeds × 2) 0 mismatch. waw 2023 citywide ~16–27 s/metric (py).
   metric-12's `strong_ejr_failures_up_to_one` key overlaps by name only
   (ts < B/n, different def) → decide there.
+- 12: 1 Metric, keys `comparative_ejr_plus` +
+  `comparative_ejr_plus_ts_below_share` (= pabulib
+  `strong_ejr_failures_up_to_one`, renamed). `_ejr_timestamp` = pabulib
+  batch rounds, pure python (user; numpy rejected), only voters w/ changed
+  price repriced. Lazy heap bloated (10^8 stale entries) → removed.
+  pabulib party-list expected 0/81/52 wrong → 0/93 + [4,2,4]=56.
+  Cross-check vs pabulib 500 seeds 0 mismatch. waw 2023 citywide: 46–91
+  s per big project, est. ~1 h total → native twin worthwhile.
