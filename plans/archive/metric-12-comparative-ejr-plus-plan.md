@@ -21,6 +21,20 @@ Index: `plans/metrics-index.md`.
 - Python only. Native C++ twin = separate follow-up plan, only after the
   python metric is merged.
 
+## Decisions (session)
+- 2nd count kept, renamed: `COMPARATIVE_EJR_PLUS` returns
+  `comparative_ejr_plus` + `comparative_ejr_plus_ts_below_share` (not
+  `strong_ejr_failures_up_to_one`: ≠ metric-11 def)
+- prod = heap (heapq, lazy invalidation); ts2 oracle only in tests
+  → REVISED (user, after timing waw 2023 citywide): one-at-a-time heap
+  8–90+ s/candidate (each c-approver removal reprices all) → pure-python
+  batch rounds (= pabulib), only voters w/ changed q_x repriced, lazy
+  heap for max; numpy (411 s total) rejected: no new dep
+- party-list 0/81/52 wrong: pabulib's own code → 0/93/39; 93 by hand (B 81
+  + C 12: ts C-unsel 0.14 < A-sel 0.15). [4,2,5] over budget (11>10) →
+  replaced by [4,2,4] = 56
+- weights = duplication: sat Σ w·u, voter removed whole, n = Σ w
+
 ## Model mapping (verified: `pabulib-analyzer2/utils.py:get_election`)
 - pabulib `e.profile[p][v]` = Cost_Sat utility = objective coef `voter[p]`
 - voter = objective; weight w_v = `objectives_weights.get(voter.name, 1)`
