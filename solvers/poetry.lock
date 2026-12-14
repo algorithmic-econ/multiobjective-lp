@@ -85,7 +85,7 @@ url = "../core"
 
 [[package]]
 name = "muoblpbindings"
-version = "0.0.25"
+version = "0.0.26"
 description = ""
 optional = false
 python-versions = ">=3.13"
