@@ -55,3 +55,35 @@ None upfront (decision after report).
 3. Literature + pabutools sat-class mapping per `Utility`.
 4. Impact runs (scratch, repo untouched).
 5. Report; stop.
+
+## Results (2026-12-14, report-only session)
+- Q1 origin: C++ = port of equalshares.net `equal_shares_fixed_budget`
+  approval code (`ab5cf16`, mes.cpp); utilities generalization in
+  muoblpbindings `0e5ebc1` kept `eff = cost/max_payment` (site calls the
+  ordering "cost utilities", https://equalshares.net/implementation/computation/).
+- Q2 literature (PPS 2021, arXiv 2008.13276; pabutools `mes_rule.py`
+  `afford_factor < best_afford`): select min ρ. max cost/ρ on u ≡ min ρ
+  on u·cost. Mapping now → pabutools: APPROVAL = Cost_Sat, COST = c²,
+  ORDINAL = (len−idx)·c, CUMULATIVE = pts·c, COST_* = c²·…; under min ρ:
+  APPROVAL = Cardinality_Sat, COST = Cost_Sat, others = coef.
+- Q3 all MES users share the rule: native UTILS/ADD1/CONSTRAINT +
+  python MES_EXPONENTIAL (own copy). Side bug: MES_EXPONENTIAL
+  denominator = `remaining[c]` (→ cleanup-08). Rest of repo (Greedy,
+  EJR+ analyzers, Phragmen) treats coef as satisfaction.
+- Q4 impact (TN = cleanup-01 fixes vs TNR = + min ρ): golden no set
+  change; sample MES_ADD1 APPROVAL 0.0033/219239/167 → 0.0046/228198/101,
+  COST 0.0035/1.34763e11/0 → 0.0033/1.34468e11/0, COST_ORDINAL
+  0.0032/2.79444e11/0 → 0.0032/2.79233e11/0, bronowice same. waw COST
+  MES_ADD1 35/35 changed, 898→1208 selected, sum ratio 0.94; krk
+  COST_ORDINAL 9/19. EJR+ (COST/COST_ORDINAL) 0 under both. TN APPROVAL
+  ≡ TNR COST exactly. TNR == pabutools sat=u 108/108 waw-krk.
+- Q5 not intended for cardinal case: meeting notes `:127-133` "utility
+  = objective coefficient".
+- Scratch: `/private/tmp/claude-501/s/084302970763/scratchpad/cleanup-06/`
+  (`scripts/exact_rho.py`, `patch_rho.py`, `results/wawkrk_summary.txt`).
+
+## Decisions (user, after report)
+- Switch all MES users to min ρ, no option → cleanup-07.
+- Update sample frozen refs (in 07).
+- MES_EXPONENTIAL denominator → separate small PR cleanup-08 (before 07).
+- MES_CONSTRAINT impact measured inside 07.
