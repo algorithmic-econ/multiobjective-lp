@@ -27,6 +27,8 @@ main). Native twins + releases out of scope. Done plans →
 | D16 | old bindings repo archive | ignore | — |
 | D17 | no metric-12 entry in `leftovers.md` | add | 02 |
 | D18 | Gurobi 10010 untested; no per-MIP time limit | flagged later | — |
+| E1 | native MES_UTILS ranks by cost/ρ ≡ pabutools sat = u·cost (cleanup-00) | investigate (user) | 06 |
+| E2 | MES tie rule cost→utility→name vs pabutools name-only | keep cost→utility→name (user) | 01 |
 
 ## Plans
 | NN | Unit | Plan | Branch | Depends on | Done |
@@ -37,6 +39,7 @@ main). Native twins + releases out of scope. Done plans →
 | 03 | `EJR_PLUS_STRICT_NATIVE` | [cleanup-03-ejr-plus-strict-native-plan.md](cleanup-03-ejr-plus-strict-native-plan.md) | `feat/ejr-plus-strict-native` | — | [ ] |
 | 04 | single-district all-projects UPPER error | [cleanup-04-single-district-upper-plan.md](cleanup-04-single-district-upper-plan.md) | `fix/single-district-upper` | — | [ ] |
 | 05 | aggregator mapping + sample smoke | [cleanup-05-aggregator-new-metrics-plan.md](cleanup-05-aggregator-new-metrics-plan.md) | `feat/aggregator-new-metrics` | 03 (02 preferred) | [ ] |
+| 06 | MES_UTILS satisfaction semantics (investigation, report) | [cleanup-06-mes-utils-semantics-plan.md](cleanup-06-mes-utils-semantics-plan.md) | — (scratch) | 00 | [ ] |
 
 Suggested order: 00 (can run in background) → 02 → 03 → 04 → 05 → 01.
 
