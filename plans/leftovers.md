@@ -612,3 +612,25 @@ CI (test.yml) notes for T07/future:
 - Golden unchanged (e2e passes, no regen). Sample smoke refs EXACT; MES_ADD1 krakow_2024 APPROVAL rank positions 139/140 swap (exact tie, `V_BO.D10.14_24` now before `V_BO.D9.28_24`), same selected set.
 - Native vs pabutools: native maximises eff = cost/ρ ⇒ == pabutools `Additive_Cardinal_Sat` on sat = u·cost (exact-rational port 3000/3000), not sat = u → investigation cleanup-06 (semantics unchanged here). Remaining diffs vs pabutools: tie rule (cost/utility filters) and float vs exact rationals.
 - Scratch (not committed): `/private/tmp/claude-501/s/084302970763/scratchpad/cleanup-00/` (scripts, results, variant wheels).
+
+### From cleanup-05 (feat/aggregator-new-metrics, 2026-12-14)
+- Aggregator: `METRIC_DISPLAY_MAP` dict → `METRIC_SERIES` list of `MetricSeries(metric: Metric, val_key, label, normalize=False)` (multi-key: COMPARATIVE → 2 series); label constants `SUM_OBJECTIVES_LABEL` / `TOTAL_COST_LABEL` / `ZOOMED_COST_LABEL`; normalization = loop over `normalize=True` (only SUM_OBJECTIVES, TOTAL_COST; user S2: counts have baseline 0 → inf/NaN). Not plotted: native twins, CONSTRAINTS, INSTANCE_SIZE. `None` values (EJR_PLUS_DEGREE) skipped as before (pydantic `exclude_none` keeps `null` inside metric dicts).
+- Plots: `col_wrap=2`, `col_order` = series order in both modes (city mode was alphabetical); bucket legend anchored right under the grid (fixed `bottom=0.18` left a big gap on tall grids). Pre-existing `MatplotlibDeprecationWarning` (float bbox in `savefig`, matplotlib 3.10) untouched.
+- Left as is (user S5): city/bucket mode average across utilities (hue = Solver only), e.g. sample city plot `Krakow` EJR Plus = mean(167, 0, 0) = 55.7.
+- Sample config 5 → 18 metrics: + 10 new python (all but STRONG_EJR_PLUS(+_STRICT), COMPARATIVE_EJR_PLUS, user S1) + 3 native twins (S3). `test_models.py` count 5 → 18; sample README metric list (was stale) + JSON example + aggregator note.
+- Frozen refs (MES_ADD1, current MES rule; cleanup-07 refreshes): old EXACT (APPROVAL 0.0033/219239/167; COST 0.0035/1.34763e11/0; COST_ORDINAL 0.0032/2.79444e11/0; bronowice 0.0666/4.35159e9/0). New, order krakow APPROVAL / COST / COST_ORDINAL / bronowice COST_ORDINAL (table rounding as printed by `analyze.sh`):
+  - AVG_SATISFACTION 3.36767 / 2.07006e+06 / 4.29247e+06 / 1.18831e+06
+  - AVG_SCORE_SATISFACTION 4.72001e-05 / 3.33019 / 6.71321 / 3.07837
+  - AVG_CUMULATIVE_SATISFACTION 0.561279 / 0.570601 / 0.57514 / 0.446002
+  - AVG_CUMULATIVE_SCORE_SATISFACTION 0.662269 / 0.555032 / 0.559435 / 0.513062
+  - AVG_COST 184448 / 191529 / 189122 / 247332
+  - BUDGET_EXHAUSTION 0.994414 / 0.990954 / 0.999057 / 0.989237
+  - EJR_PLUS_STRICT 442 / 277 / 263 / 10; EJR_PLUS_UP_TO_BEST 442 / 0 / 0 / 0
+  - EJR_PLUS_DEGREE 0.14877 / 1.73532 / 3.78227 / 2.92932
+  - POWER_INEQUALITY 0.161637 / 0.165417 / 0.163458 / 0.24336
+  - natives == python bit-identical (EXCLUSION_RATIO, EJR_PLUS, EJR_PLUS_STRICT).
+- Reference only (not in sample config): STRONG_EJR_PLUS 2 / 0 / 0 / 0, STRONG_EJR_PLUS_STRICT 273 / 277 / 263 / 10; COMPARATIVE_EJR_PLUS bronowice 0 / 0 (ts_below_share), citywide not run (est. ~7.7 h per problem: 690 `_ejr_timestamp` calls × ~40 s, 65 101 voters, machine loaded). Note APPROVAL STRONG_EJR_PLUS_STRICT 273 ≠ EJR_PLUS_STRICT 442 (metric-11 saw equality on waw) and STRONG 2 < EJR+ 167: pabulib strong EJR+ is a cost-sharing notion, not an EJR+ superset; not investigated.
+- Runtime (machine shared w/ other sessions, load 7–25, noisy): `analyze.sh` 22 s → 47 s (3 workers); with STRONG ×2 it was 279 s. Per citywide problem, single process: EJR_PLUS / _UP_TO_BEST / _DEGREE 7–14 s each, EJR_PLUS_STRICT 0.2–5 s, STRONG_EJR_PLUS 113–133 s, _STRICT 130–155 s, natives ~0.2 s, rest ≤ 0.4 s; bronowice all < 0.2 s except COMPARATIVE 2–5 s.
+- Side finding (not investigated): CONSTRAINTS `invalid_count` 1 on all 3 krakow citywide rows (bronowice 0); CONSTRAINTS not in sample config.
+- Tests (+9): completeness vs `Metric`, val_keys == real `get_metrics` output keys (tiny approval problem, no cost warning), new metrics city + bucket, multi-key → 2 series, None skipped (not averaged w/ 0), only marked metrics normalized, col_order = series order. Mutation-checked: None-skip and normalize flag.
+- Verify GREEN: experiments 215 → 224 pytest; `-m e2e` 2 (golden unchanged); pyright 0; ruff check + format (analyzers venv) clean. Sample smoke from fresh `results/`: run 118 s, analyze 47 s, refs EXACT; city + bucket (bucket 50, baseline MES_ADD1) PNGs checked visually.

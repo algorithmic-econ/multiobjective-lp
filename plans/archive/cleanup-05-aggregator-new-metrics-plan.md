@@ -9,6 +9,23 @@
 - C11: sample smoke (`sample-analysis-config.jsonc`) requests them.
 - C12: old stale results not rerun.
 
+## Decisions (session, 2026-12-14, after phase-1 investigation)
+- S1: sample config drops COMPARATIVE_EJR_PLUS (~8 h per krakow citywide
+  problem) and STRONG_EJR_PLUS(+_STRICT) (~2 min each per citywide) →
+  unit tests only; measured values + timings recorded in leftovers. All
+  other new python metrics added.
+- S2: normalization only SUM_OBJECTIVES + TOTAL_COST (per-entry
+  `normalize` flag, default False); counts/ratios stay raw.
+- S3: sample config also requests EXCLUSION_RATIO_NATIVE, EJR_PLUS_NATIVE,
+  EJR_PLUS_STRICT_NATIVE (not plotted).
+- S4: `col_wrap=2`, `col_order` = list order, both modes.
+- S5: averaging across utilities (hue = Solver only) left as is, noted in
+  leftovers.
+- Design accepted: `MetricSeries` NamedTuple list, label constants,
+  normalize loop; tests: completeness vs `Metric`, val_key vs real
+  `get_metrics` output, None skip, multi-key, counts stay raw; both README
+  edits (metric list + JSON example).
+
 ## Design
 - `experiments/src/aggregate_results.py:17` `METRIC_DISPLAY_MAP`: dict
   metric → (val_key, label) can't express multi-key metrics → list of
