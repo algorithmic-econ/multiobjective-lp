@@ -8,6 +8,15 @@
 - Tie-break: after cost + utility filters, lexicographically smallest
   candidate name.
 
+## Decisions (session)
+- cleanup-00: golden unchanged → commit 4 (golden regen) dropped.
+- Tie rule kept cost → utility → name (user E2), not pabutools name-only.
+- u·cost semantics finding → cleanup-06, not touched here.
+- `mes_add1.cpp` alias kept (per-voter int utilities only).
+- Plan's "weighted vs expanded incl. ties fails pre-fix" not true (00):
+  twin property test added as guard (green on 0.0.25 too).
+- solvers pin `muoblpbindings>=0.0.24` unchanged (like analyzers).
+
 ## Design
 - `bindings/src/mes_utils.cpp`: drop local `using Utility = long long`
   (or rename for remaining uses that truly are ints) → `remaining` is
@@ -37,6 +46,16 @@
 - shared block (`cleanup-index.md`); sample smoke EXACT (MES_ADD1 only,
   unaffected).
 - rerun cleanup-00 scratch runner with installed build == `T+N` row.
+
+## Results
+- Commits: `remaining` double (+ repro test), name tie-break (+ twin
+  tests), bindings 0.0.26 + relock (lock diffs: muoblpbindings version
+  line only).
+- Red on 0.0.25: repro utils + add1 (`[a, b]` vs `[b, c]`), twins utils
+  + add1 (`yuzu` vs `apple`). Green after fix.
+- e2e golden unchanged; sample smoke EXACT (ADD1 APPROVAL rank 139/140
+  swap, same set). cleanup-00 runner w/ installed 0.0.26 == T+N row
+  (golden 2/2, random 3000/3000, waw-krk 216/216, rank-exact).
 
 ## Unresolved questions
 None.

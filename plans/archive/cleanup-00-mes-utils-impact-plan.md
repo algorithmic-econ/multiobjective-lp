@@ -42,6 +42,12 @@ Table: instance set × variant → #changed selections vs old, #match
 pabutools, weighted≠expanded count, runtime delta. Golden rows that
 will change. Recommendation.
 
+## Results (2026-12-14)
+0/216 waw-krk + golden selections change (old/T/N/T+N); T alone changes
+nothing on random either, N changes exact-twin picks; repro + full
+table in `leftovers.md` "From cleanup-00/01". Native == pabutools sat =
+u·cost (→ cleanup-06). User: go for 01, tie rule kept.
+
 ## Unresolved questions
 None (ask only if results are surprising, e.g. T changes many waw-krk
 selections or T diverges from pabutools).

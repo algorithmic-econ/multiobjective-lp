@@ -11,7 +11,7 @@ using namespace std;
 
 using VoterId = string;
 using CandidateId = string;
-using Utility = long long;
+using Utility = long long;  // per-voter utility (int, B6); eff counts are double
 using Cost = double;
 
 namespace {
@@ -37,14 +37,8 @@ CandidateId break_ties(const unordered_map<CandidateId, Cost>& cost,
     });
     choices = vector<CandidateId>(filtered_by_utility.begin(), filtered_by_utility.end()); // Assign back to choices
 
-//    if (choices.size() > 1) {
-//        string tie_failed_msg = "Tie-breaking failed: ";
-//        for (const auto& candidate : choices) {
-//            tie_failed_msg += candidate + " ";
-//        }
-//        throw runtime_error(tie_failed_msg);
-//    }
-    return choices[0];
+    // NAME: deterministic (choices order = unordered_map iteration)
+    return ranges::min(choices);
 }
 
 }
@@ -68,10 +62,12 @@ vector<CandidateId> equal_shares_utils(
         budget[voter] = total_budget / total_weight;
     }
 
-    unordered_map<CandidateId, Utility> remaining;
+    // candidate -> previous effective vote count (upper bound, double:
+    // truncating it skipped better candidates via the early break)
+    unordered_map<CandidateId, double> remaining;
     for (const auto& candidate : projects) {
         if (cost.at(candidate) > 0 && !approvals_utilities.at(candidate).empty()) {
-            remaining[candidate] = static_cast<Utility>(total_utility.at(candidate));
+            remaining[candidate] = total_utility.at(candidate);
         }
     }
 

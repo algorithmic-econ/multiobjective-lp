@@ -1,8 +1,8 @@
 """Weighted MES: a weight-w voter must behave as w identical voters.
 
-Invariance instances are tie-free by construction (random large costs and
-utilities): exact ties are broken by `unordered_map` order in the native
-bindings, so weighted vs expanded may legitimately differ on ties.
+Random invariance instances are tie-free (large random costs and
+utilities); `test_invariance_exact_ties` adds exact twins (ties broken by
+cost -> total utility -> smallest name in the native bindings).
 """
 
 import random
@@ -137,6 +137,28 @@ def test_invariance_handcrafted(solver_cls, spec):
 @pytest.mark.parametrize("seed", range(40))
 def test_invariance_random(solver_cls, seed):
     spec = random_spec(seed)
+    assert solve(solver_cls, build(spec, False)) == solve(
+        solver_cls, build(spec, True)
+    )
+
+
+def twin_spec(seed: int) -> Spec:
+    """random_spec + exact twins (same cost, same per-voter utilities)."""
+    ballots, costs, _ = random_spec(seed)
+    rng = random.Random(f"twins-{seed}")
+    for original in rng.sample(sorted(costs), rng.randint(1, len(costs))):
+        twin = f"{original}t{rng.randint(0, 9)}"
+        costs[twin] = costs[original]
+        for _, utilities in ballots.values():
+            if original in utilities:
+                utilities[twin] = utilities[original]
+    return ballots, costs, sum(costs.values()) // 2 + 1
+
+
+@pytest.mark.parametrize("solver_cls", SOLVERS)
+@pytest.mark.parametrize("seed", range(40))
+def test_invariance_exact_ties(solver_cls, seed):
+    spec = twin_spec(seed)
     assert solve(solver_cls, build(spec, False)) == solve(
         solver_cls, build(spec, True)
     )
