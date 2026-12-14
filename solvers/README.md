@@ -34,6 +34,29 @@ PuLP name / class module / experiments `solver_type` / bindings-backed / constru
 
 Modules are under `src/muoblpsolvers/`.
 
+### Method of Equal Shares
+All MES solvers share one rule: native `equal_shares_utils`
+(`bindings/src/mes_utils.cpp`; MES-Utility, MES-Add1 and MES-Constrains call
+it) and python MES-Exponential. Each round selects the affordable candidate
+with minimal ρ, the price per unit of utility (supporters pay
+`min(ρ·u, budget)`, payments sum to the cost), as in Peters, Pierczyński,
+Skowron 2021 and pabutools `method_of_equal_shares` with
+`Additive_Cardinal_Sat`: satisfaction = objective coefficient. Ties: cheaper
+→ larger total utility → smallest name. A weight-w voter acts as w identical
+voters. Satisfaction per experiments `Utility`:
+
+| `Utility` | satisfaction (coefficient) | pabutools equivalent |
+|---|---|---|
+| `APPROVAL` | 1 | `Cardinality_Sat` |
+| `COST` | cost | `Cost_Sat` |
+| `ORDINAL` | `len(ballot) - rank` | — |
+| `CUMULATIVE` | points | — |
+| `COST_ORDINAL` | cost · (`len(ballot) - rank`) | — |
+| `COST_CUMULATIVE` | cost · points | — |
+
+Before bindings 0.0.27 the rule was max cost/ρ (satisfaction u·cost, e.g.
+`APPROVAL` behaved as `Cost_Sat`).
+
 ## Solver contract
 All solvers follow PuLP's `LpSolver` contract:
 * **Constructor**: `Solver(msg=True, timeLimit=None, options=None, **solver_options)`;
