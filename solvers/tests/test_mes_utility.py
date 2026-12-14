@@ -59,3 +59,31 @@ TRUNCATION: Spec = (
 )
 def test_previous_eff_vote_count_not_truncated(solver_cls):
     assert solve(solver_cls, build(TRUNCATION, expand=False)) == ["b", "c"]
+
+
+TWIN_NAMES = ["kiwi", "fig", "plum", "date", "apple", "lime", "pear", "yuzu"]
+
+
+@pytest.mark.parametrize(
+    "solver_cls",
+    [MethodOfEqualSharesUtilitySolver, MethodOfEqualSharesAdd1Solver],
+)
+def test_exact_twins_smallest_name_wins(solver_cls):
+    """Identical cost + per-voter utilities, integer eff -> exact tie;
+    budget affords one twin only -> lexicographically smallest name."""
+    spec: Spec = (
+        {f"v{i}": (1, {name: 2 for name in TWIN_NAMES}) for i in range(3)},
+        {name: 30 for name in TWIN_NAMES},
+        30,
+    )
+    assert solve(solver_cls, build(spec, expand=False)) == ["apple"]
+
+
+def test_tie_prefers_cheaper_before_name():
+    """Equal eff (3 = total utility, nobody capped): cheaper wins even with
+    larger name (cost -> utility -> name)."""
+    spec: Spec = ({"v": (1, {"a": 3, "z": 3})}, {"a": 6, "z": 3}, 7)
+    selected = solve(
+        MethodOfEqualSharesUtilitySolver, build(spec, expand=False)
+    )
+    assert selected == ["z"]
