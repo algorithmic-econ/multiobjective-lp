@@ -1,5 +1,26 @@
 {
   "analyzer_result_path": "results/sample-analysis/",
   "experiment_results_base_path": "results/sample-experiment/",
-  "metrics": ["EXCLUSION_RATIO", "SUM_OBJECTIVES", "EJR_PLUS", "INSTANCE_SIZE", "TOTAL_COST"]
+  // STRONG_EJR_PLUS(_STRICT) (~2 min each) and COMPARATIVE_EJR_PLUS (~8 h)
+  // per krakow citywide problem left out to keep the smoke fast
+  "metrics": [
+    "EXCLUSION_RATIO",
+    "SUM_OBJECTIVES",
+    "EJR_PLUS",
+    "INSTANCE_SIZE",
+    "TOTAL_COST",
+    "AVG_SATISFACTION",
+    "AVG_SCORE_SATISFACTION",
+    "AVG_CUMULATIVE_SATISFACTION",
+    "AVG_CUMULATIVE_SCORE_SATISFACTION",
+    "AVG_COST",
+    "BUDGET_EXHAUSTION",
+    "EJR_PLUS_STRICT",
+    "EJR_PLUS_UP_TO_BEST",
+    "EJR_PLUS_DEGREE",
+    "POWER_INEQUALITY",
+    "EXCLUSION_RATIO_NATIVE",
+    "EJR_PLUS_NATIVE",
+    "EJR_PLUS_STRICT_NATIVE"
+  ]
 }

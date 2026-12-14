@@ -2,11 +2,38 @@ import json
 from pathlib import Path
 
 import pytest
+from muoblp.model.multi_objective_lp import MultiObjectiveLpProblem
+from muoblpanalyzers import Metric, get_metrics
+from pulp import LpAffineExpression, LpVariable
 from pydantic import ValidationError
 
 from helpers.analyzers.model import AggregatorConfig, AnalyzerResult
 
 GOLDEN_METRICS = Path(__file__).parent / "fixtures" / "golden" / "metrics.json"
+
+# real sample-experiment values (krakow_2024 COST, MES_ADD1)
+NEW_METRIC_VALUES = {
+    "AVG_SATISFACTION": {"avg_satisfaction": 2070063.4303159707},
+    "AVG_SCORE_SATISFACTION": {"avg_score_satisfaction": 3.330194620666349},
+    "AVG_CUMULATIVE_SATISFACTION": {
+        "avg_cumulative_satisfaction": 0.5706008207439878
+    },
+    "AVG_CUMULATIVE_SCORE_SATISFACTION": {
+        "avg_cumulative_score_satisfaction": 0.5550324367777294
+    },
+    "AVG_COST": {"avg_cost": 191528.96218487396},
+    "BUDGET_EXHAUSTION": {"budget_exhaustion": 0.9909544110770458},
+    "EJR_PLUS_STRICT": {"ejr_plus_strict": 277},
+    "EJR_PLUS_UP_TO_BEST": {"ejr_plus_up_to_best": 3},
+    "EJR_PLUS_DEGREE": {"ejr_plus_degree": 1.7353152596487567},
+    "POWER_INEQUALITY": {"power_inequality": 0.16541677791361564},
+    "STRONG_EJR_PLUS": {"strong_ejr_plus": 2},
+    "STRONG_EJR_PLUS_STRICT": {"strong_ejr_plus_strict": 273},
+    "COMPARATIVE_EJR_PLUS": {
+        "comparative_ejr_plus": 4,
+        "comparative_ejr_plus_ts_below_share": 1,
+    },
+}
 
 
 def _rows_with_time(tmp_path: Path) -> Path:
@@ -242,3 +269,152 @@ def test_main_roundtrip(tmp_path, monkeypatch):
     result = main(config_path)
     assert result == output_path
     assert output_path.exists()
+
+
+def _row(tmp_path: Path, solver: str = "GREEDY", **metrics) -> AnalyzerResult:
+    entry = json.loads(_rows_with_time(tmp_path).read_text())[0]
+    entry["solver"] = solver
+    entry.update(metrics)
+    return AnalyzerResult.model_validate(entry)
+
+
+def _values(df, label: str) -> dict:
+    rows = df.loc[df["Metric"] == label]
+    return dict(zip(rows["Solver"], rows["Value"], strict=True))
+
+
+def _tiny_solved_problem() -> MultiObjectiveLpProblem:
+    """Approval utilities (no cost-scaling warning). p1, p3 selected, p2
+    unselected but approved -> every metric has a value."""
+    p1, p2, p3 = (LpVariable(f"p{i}", cat="Binary") for i in (1, 2, 3))
+    p1.setInitialValue(1)
+    p2.setInitialValue(0)
+    p3.setInitialValue(1)
+    voters = [
+        LpAffineExpression({p1: 1}, name="v1"),
+        LpAffineExpression({p1: 1, p2: 1}, name="v2"),
+        LpAffineExpression({p2: 1, p3: 1}, name="v3"),
+    ]
+    problem = MultiObjectiveLpProblem(
+        "tiny", objectives=voters, objectives_weights={}
+    )
+    problem += 100 * p1 + 200 * p2 + 50 * p3 <= 300, "pb_constraint"
+    return problem
+
+
+def test_metric_series_cover_all_plottable_metrics():
+    from aggregate_results import METRIC_SERIES
+
+    plotted = {series.metric for series in METRIC_SERIES}
+    not_plotted = {
+        metric for metric in Metric if metric.value.endswith("_NATIVE")
+    } | {Metric.CONSTRAINTS, Metric.INSTANCE_SIZE}
+    assert plotted == set(Metric) - not_plotted
+    labels = [series.label for series in METRIC_SERIES]
+    assert len(labels) == len(set(labels))
+
+
+def test_metric_series_val_keys_match_get_metrics():
+    from aggregate_results import METRIC_SERIES
+
+    metrics = list(dict.fromkeys(series.metric for series in METRIC_SERIES))
+    results = get_metrics(metrics, _tiny_solved_problem())
+    for metric in metrics:
+        val_keys = {s.val_key for s in METRIC_SERIES if s.metric == metric}
+        assert val_keys == set(results[metric]), metric
+
+
+@pytest.mark.parametrize("group_by", ["instance_size_bucket", "city"])
+def test_build_dataframe_new_metrics(tmp_path, group_by):
+    from aggregate_results import METRIC_SERIES, build_dataframe
+
+    rows = [_row(tmp_path, **NEW_METRIC_VALUES)]
+    df = build_dataframe(rows, _base_config(group_by=group_by))
+
+    for series in METRIC_SERIES:
+        if series.metric.value not in NEW_METRIC_VALUES:
+            continue
+        expected = NEW_METRIC_VALUES[series.metric.value][series.val_key]
+        assert _values(df, series.label) == {"GREEDY": pytest.approx(expected)}
+
+
+def test_build_dataframe_multi_key_metric_two_series(tmp_path):
+    from aggregate_results import build_dataframe
+
+    rows = [
+        _row(
+            tmp_path,
+            COMPARATIVE_EJR_PLUS=NEW_METRIC_VALUES["COMPARATIVE_EJR_PLUS"],
+        )
+    ]
+    df = build_dataframe(rows, _base_config(group_by="city"))
+
+    assert _values(df, "Comparative EJR Plus") == {"GREEDY": 4}
+    assert _values(df, "Comparative EJR Plus TS Below Share") == {"GREEDY": 1}
+
+
+def test_build_dataframe_none_value_skipped(tmp_path):
+    """ejr_plus_degree None (no unselected approved candidate) -> no
+    record, not 0: the other row's value is the mean on its own."""
+    from aggregate_results import build_dataframe
+
+    rows = [
+        _row(tmp_path, "GREEDY", EJR_PLUS_DEGREE={"ejr_plus_degree": None}),
+        _row(tmp_path, "GREEDY", EJR_PLUS_DEGREE={"ejr_plus_degree": 2.0}),
+        _row(tmp_path, "MES_ADD1", EJR_PLUS_DEGREE={"ejr_plus_degree": None}),
+    ]
+    for group_by in ("instance_size_bucket", "city"):
+        df = build_dataframe(rows, _base_config(group_by=group_by))
+        assert _values(df, "EJR Plus Degree") == {"GREEDY": 2.0}
+
+
+def test_build_dataframe_only_marked_metrics_normalized(tmp_path):
+    """Counts stay raw: GREEDY baseline 0 would give inf / NaN."""
+    from aggregate_results import build_dataframe
+
+    rows = [
+        _row(tmp_path, "GREEDY", **NEW_METRIC_VALUES),
+        _row(
+            tmp_path,
+            "MES_ADD1",
+            **{**NEW_METRIC_VALUES, "EJR_PLUS_STRICT": {"ejr_plus_strict": 0}},
+        ),
+    ]
+    df = build_dataframe(rows, _base_config(normalize_baseline="GREEDY"))
+
+    relative = {m for m in df["Metric"] if "(rel. to" in m}
+    assert relative == {
+        "Sum Objectives (rel. to GREEDY)",
+        "Total Cost (rel. to GREEDY)",
+    }
+    assert _values(df, "EJR Plus Strict") == {"GREEDY": 277, "MES_ADD1": 0}
+    assert _values(df, "Avg Cost") == {
+        "GREEDY": pytest.approx(191528.96218487396),
+        "MES_ADD1": pytest.approx(191528.96218487396),
+    }
+
+
+@pytest.mark.parametrize("baseline", [None, "GREEDY"])
+def test_metric_col_order_follows_series_list(tmp_path, baseline):
+    from aggregate_results import (
+        METRIC_SERIES,
+        TIME_METRIC,
+        ZOOMED_COST_LABEL,
+        _metric_col_order,
+        _relative_label,
+        build_dataframe,
+    )
+
+    rows = [_row(tmp_path, **NEW_METRIC_VALUES)]
+    df = build_dataframe(rows, _base_config(normalize_baseline=baseline))
+
+    expected = []
+    for series in METRIC_SERIES:
+        if baseline is not None and series.normalize:
+            expected.append(_relative_label(series.label, baseline))
+            if series.metric == Metric.TOTAL_COST:
+                expected.append(ZOOMED_COST_LABEL)
+        else:
+            expected.append(series.label)
+    expected.append(TIME_METRIC)
+    assert _metric_col_order(df, baseline) == expected

@@ -133,13 +133,23 @@ $ poetry run ./run.sh
 Analyzer configuration file defines (see [example](sample-analysis-config.jsonc)):
 * `analyzer_result_path` - base path for saving analyzer results.
 * `experiment_results_base_path` - experiment results directory as data source (from previous steps).
-* `metrics` - list of metrics: `EXCLUSION_RATIO`, `SUM_OBJECTIVES`, `EJR_PLUS`, `CONSTRAINTS`, `INSTANCE_SIZE`, `TOTAL_COST`.
+* `metrics` - list of metrics (`Metric` values, see [analyzers README](../../analyzers/README.md#metrics)): `EXCLUSION_RATIO`, `SUM_OBJECTIVES`, `EJR_PLUS`, `CONSTRAINTS`, `INSTANCE_SIZE`, `TOTAL_COST`,
+  `AVG_SATISFACTION`, `AVG_SCORE_SATISFACTION`, `AVG_CUMULATIVE_SATISFACTION`, `AVG_CUMULATIVE_SCORE_SATISFACTION`, `AVG_COST`, `BUDGET_EXHAUSTION`,
+  `EJR_PLUS_STRICT`, `EJR_PLUS_UP_TO_BEST`, `EJR_PLUS_DEGREE`, `POWER_INEQUALITY`, `STRONG_EJR_PLUS`, `STRONG_EJR_PLUS_STRICT`, `COMPARATIVE_EJR_PLUS`,
+  native twins `EXCLUSION_RATIO_NATIVE`, `EJR_PLUS_NATIVE`, `EJR_PLUS_STRICT_NATIVE`.
+  The sample config skips `STRONG_EJR_PLUS*` (~2 min each) and `COMPARATIVE_EJR_PLUS` (~8 h) per krakow citywide problem.
 * `concurrency` - optional number of worker processes (default `3`).
 ```json
 {
   "analyzer_result_path": "results/sample-analysis/",
   "experiment_results_base_path": "results/sample-experiment/",
-  "metrics": ["EXCLUSION_RATIO", "SUM_OBJECTIVES", "EJR_PLUS", "INSTANCE_SIZE", "TOTAL_COST"]
+  "metrics": [
+    "EXCLUSION_RATIO", "SUM_OBJECTIVES", "EJR_PLUS", "INSTANCE_SIZE", "TOTAL_COST",
+    "AVG_SATISFACTION", "AVG_SCORE_SATISFACTION", "AVG_CUMULATIVE_SATISFACTION",
+    "AVG_CUMULATIVE_SCORE_SATISFACTION", "AVG_COST", "BUDGET_EXHAUSTION",
+    "EJR_PLUS_STRICT", "EJR_PLUS_UP_TO_BEST", "EJR_PLUS_DEGREE", "POWER_INEQUALITY",
+    "EXCLUSION_RATIO_NATIVE", "EJR_PLUS_NATIVE", "EJR_PLUS_STRICT_NATIVE"
+  ]
 }
 ```
 
@@ -157,6 +167,7 @@ Aggregator config (`AggregatorConfig` in [analyzers/model.py](../src/helpers/ana
 * `metrics_json_path` - analyzer output json, `output_path` - plot `.png`
 * `group_by`: `"city"` or `"instance_size_bucket"` (needs `INSTANCE_SIZE` metric)
 * optional: `bucket_size` (10), `exclude_cities`, `include_solvers`, `normalize_baseline` (bucket mode, solver type), `clip_upper` (5.0)
+* plots one panel per metric value (`METRIC_SERIES` in [aggregate_results.py](../src/aggregate_results.py)); native twins, `CONSTRAINTS`, `INSTANCE_SIZE` not plotted; `normalize_baseline` rescales only `SUM_OBJECTIVES`, `TOTAL_COST`
 
 ```json
 {
