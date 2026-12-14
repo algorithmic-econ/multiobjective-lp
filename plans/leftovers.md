@@ -459,7 +459,7 @@ CI (test.yml) notes for T07/future:
 - `mes/common.py::get_total_budget_constraint` (dup) → **new `solvers/archived_code/`** (pyrightconfig already excluded it; CI ruff check excludes it, `ruff format --diff` still checks it — it's formatted). **Experiments `helpers/analyzers/metrics.py` imported it (3 sites)** → switched to `muoblpsolvers.election_solver.validate_pb_constraint`. Published `muoblpsolvers 0.0.15` still has the old name; next solvers release drops it (no compat needed).
 - `test_common.py` retargeted to `validate_pb_constraint`. `test_time_verbosity.py` prepare-mes tests pass `prob.constraints["pb"]`.
 - Collision: `pabutools_to_multi_objective_lp` raises `ValueError("constraint 'C_ub_<d>' duplicates a baseline constraint: …drop the DISTRICT/UPPER constraint config")` when a config constraint name ∈ baseline names. Only fires multi-district (single-district baseline = `total_budget` only). **Single-district DISTRICT/UPPER still yields a 2nd all-candidates `<=` → solvers raise "too many PB constraint"** (pre-existing, actionable-ish, not touched). RESOLVED in cleanup-04 (below): clear `ValueError` at generation. In-code TODO removed.
-- **NEW FINDING (unowned, ROADMAP §5)**: the 5 GE-blind solvers also ignore non-PB `<=` caps (per-district `C_ub_*`), e.g. sample citywide `krakow_2024` MES_ADD1. Not rejected (would break sample/golden); documented in solvers README "Known limitation".
+- **NEW FINDING (unowned, ROADMAP §5)**: the 5 GE-blind solvers also ignore non-PB `<=` caps (per-district `C_ub_*`), e.g. sample citywide `krakow_2024` MES_ADD1. Not rejected (would break sample/golden); documented in solvers README "Known limitation". → cleanup A3 (2026-12-14): kept documented by design (user); future non-PB solvers ok.
 - Verify GREEN: core 16 / solvers 116→**127** (+5 reject, +4 accept, +2 walk-once; 0 skipped) / experiments 192→**194** pytest; `-m e2e` golden ×2 (NO regen, `git status tests/fixtures` clean); pyright 0 ×2 (no suppressions); ruff 0.15.1 check+format clean repo-wide (104 files). Sample smoke (`rm -rf results/*`, 38.6s) EXACT frozen refs (APPROVAL 0.0033/219239/167; COST 0.0035/1.34763e11/0; COST_ORDINAL 0.0032/2.79444e11/0; bronowice 0.0666/4.35159e9/0). bindings untouched, no CLT workaround needed.
 - Remaining: T32; old bindings repo archive (user, manual). #36 added to §7 paste block.
 
@@ -568,7 +568,7 @@ CI (test.yml) notes for T07/future:
 - Never-run in pabulib (`for e in elections` on tuples) → only cross-check (ast-extracted fn, `make_random_problem` 300 seeds, weights cleared, voters w/ 0 approvals dropped) as reference.
 
 ### From cleanup-03 (feat/ejr-plus-strict-native, 2026-12-14)
-- `EJR_PLUS_STRICT_NATIVE` registered (`ejr_plus(instance, up_to_one=False)`, key `ejr_plus_strict`); no C++ change. cleanup-02 not merged yet → NOT in `EJR_FAMILY`; 02 must add it (its plan says so).
+- `EJR_PLUS_STRICT_NATIVE` registered (`ejr_plus(instance, up_to_one=False)`, key `ejr_plus_strict`); no C++ change. cleanup-02 not merged yet → NOT in `EJR_FAMILY`; 02 must add it (its plan says so). RESOLVED in cleanup-02 (below).
 - Tests: `EXPECTED_EJR_PLUS_STRICT` (all handcrafted, = python `test_ejr_plus_strict` hand values); random/roundtrip/handle parity via `PYTHON_COUNTERPART`; e2e native parity row auto.
 - Pre-existing: analyzers README metric table lists only original 6 python metrics (no `EJR_PLUS_STRICT` etc.).
 
@@ -576,3 +576,21 @@ CI (test.yml) notes for T07/future:
 - `pabutools_to_multi_objective_lp`: config constraint w/ sense LE whose var set == all project vars → `ValueError("constraint '<name>' covers all projects, duplicating the budget constraint; drop it or lower the budget instead")`. Checked after T31 name-collision check → multi-district DISTRICT/UPPER still gets collision msg. Fires on single-district DISTRICT/UPPER and any CATEGORY/UPPER covering every project (incl. multi-district). GE untouched. T31 note above marked resolved.
 - Var-set compare by name, same rule as `validate_pb_constraint` → exactly the rows that would have hit "too many PB constraint".
 - Tests: experiments 211→215 (+4 in `test_pabutools_to_molp.py`); red on old impl (2 raise tests). pyright 0; ruff check+format clean; `-m e2e` 2 passed, fixtures clean. Sample smoke (fresh results) EXACT frozen refs (APPROVAL 0.0033/219239/167; COST 0.0035/1.34763e11/0; COST_ORDINAL 0.0032/2.79444e11/0; bronowice 0.0666/4.35159e9/0).
+
+### From metric-12 (feat/metric-comparative-ejr-plus, 2026-12-11)
+- 1 Metric `COMPARATIVE_EJR_PLUS`, keys `comparative_ejr_plus` + `comparative_ejr_plus_ts_below_share` (= pabulib `strong_ejr_failures_up_to_one`, renamed). Python only.
+- `_ejr_timestamp` = pabulib batch rounds, pure python (user; numpy rejected); only voters w/ changed price repriced. Lazy heap removed (10^8 stale entries).
+- pabulib party-list expected 0/81/52 wrong → 0/93 + [4,2,4]=56. Cross-check vs pabulib 500 seeds, 0 mismatch.
+- Perf: waw 2023 citywide 46–91 s per big project, est. ~1 h total → native twin worthwhile (not planned yet).
+
+### Flagged for later (cleanup triage, 2026-12-14)
+- D14: `wheels.yml` never run w/ HiGHS FetchContent (bindings ≥0.0.24) → run `workflow_dispatch` dry run once user tags; not before.
+- D18: Gurobi size-limit error `10010` path (`bindings/src/feasibility/gurobi_backend.cpp` `kErrorSizeLimit`) untested (needs full license); no per-MIP time limit in native Phragmen (timeLimit only checked between iterations).
+
+### From cleanup-02 (feat/analyzers-input-guards, 2026-12-14)
+- `get_metrics` guards, in order, before native handle build: `_require_values` (varValue None → `ValueError("Variable {name} has no value (varValue is None)")`, = native msg; traversal = native: `variables()` w/o `__dummy`, then objective-only vars) → `_require_nonnegative_utilities` (coef < 0 → `ValueError("Objective {name|#i (unnamed)} has negative coefficient for {var}")`, vars sorted; constants NOT checked, user) → `_warn_if_cost_utility`. Direct metric fn calls unguarded (documented). Neg-coef notes in metric-08..11 above now unreachable via `get_metrics`.
+- Cost warning: only if metrics ∩ `EJR_FAMILY` (metrics.py); one fixed-text `RuntimeWarning` per call, `stacklevel=3` (caller of `get_metrics`); no PB (`PulpSolverError`) → skip. Rule `_is_cost_scaled`: ≥1 nonzero coef and every nonzero coef = k · PB cost, k int ≥ 1 (`isclose` rel 1e-9; var w/o positive PB cost → no). Any objective suffices. Real data (in-memory + LP roundtrip): COST / COST_ORDINAL / COST_CUMULATIVE 100% objectives, APPROVAL / ORDINAL / CUMULATIVE 0%. Theoretical false positive: voter whose every coef is a multiple of its cost (e.g. approves only cost-1 projects).
+- `Metric.EJR_PLUS_STRICT_NATIVE` (cleanup-03, #95) added to `EJR_FAMILY` + `test_ejr_family_members` on rebase (done); cleanup-03 note above resolved. `test_handcrafted_ejr_plus_strict_absolute_values` routed via `_unguarded` too.
+- Tests: handcrafted native parity / absolute-value tests now call strategies directly (`_unguarded`): `make_float_constant_problem` has neg coefs → `get_metrics` rejects it (tested). Analyzers pytest emits ~14 deduped cost warnings (fixtures use coef == cost); no `filterwarnings`.
+- Analyzer warnings come from `Pool` workers → raw stderr, not logged / not in metrics.json; default filter dedups same text+location per worker process. Sample smoke: refs EXACT; 3 rows detected (COST, COST_ORDINAL ×2; APPROVAL none), 2 printed (dedup, 3 workers).
+- Guard cost: warszawa_2023 citywide (88k voters) ~1 s.

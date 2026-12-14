@@ -15,6 +15,26 @@
 - Order in `get_metrics`: B9 → B6 → B5 → build native handle → compute.
 - Direct metric fn calls stay unguarded (documented).
 
+## Decisions (session, 2026-12-14; supersede Design below where they differ)
+- Plan's "no neg coefs in fixtures" wrong: `make_float_constant_problem`
+  has them → keep fixture; handcrafted parity / absolute-value tests call
+  python strategy vs native strategy on `build_solved_instance` directly
+  (unguarded); test `get_metrics` rejects it.
+- Cost rule covers ALL cost-scaled utilities (COST, COST_ORDINAL,
+  COST_CUMULATIVE): objective cost-scaled iff ≥1 nonzero coef and every
+  nonzero coef = k · PB cost, k int ≥ 1 (isclose rel 1e-9); var w/o
+  positive PB cost → no. Any objective → warn. Validated on real data:
+  100% / 0%. Theoretical false positive (cost-1 projects) documented.
+- Warning: fixed text (no objective name), `RuntimeWarning`,
+  `stacklevel=3` (caller of `get_metrics`).
+- Negative objective constants: ignored, documented in README.
+- `_require_values`: skip `__dummy`, include objective-only vars, native
+  traversal order. PB missing → catch `PulpSolverError` only. Unnamed
+  objective → `Objective #0 (unnamed)`. Reword stale comment in
+  `test_variable_without_value_is_rejected`.
+- `EJR_PLUS_STRICT_NATIVE` (cleanup-03, #95, merged first): added to
+  `EJR_FAMILY` on rebase; its handcrafted strict test via `_unguarded`.
+
 ## Design (`analyzers/src/muoblpanalyzers/metrics.py`)
 - `_require_values(problem)`: sorted `problem.variables()`, first
   `varValue is None` → `ValueError`.

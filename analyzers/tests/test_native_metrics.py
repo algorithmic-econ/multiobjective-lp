@@ -125,6 +125,17 @@ def _variable(problem: MultiObjectiveLpProblem, name: str) -> LpVariable:
     return next(v for v in problem.variables() if v.name == name)
 
 
+def _unguarded(
+    python: Metric, native: Metric, problem: MultiObjectiveLpProblem
+) -> tuple[dict, dict]:
+    # direct strategy calls bypass get_metrics' input guards: handcrafted
+    # factories include make_float_constant_problem (negative coefs)
+    return (
+        get_metric_strategy(python)(problem),
+        NATIVE_STRATEGIES[native](build_solved_instance(problem)),
+    )
+
+
 # --- parity -----------------------------------------------------------
 
 
@@ -133,46 +144,38 @@ def _variable(problem: MultiObjectiveLpProblem, name: str) -> LpVariable:
     "factory", HANDCRAFTED_FACTORIES, ids=lambda f: f.__name__
 )
 def test_parity_handcrafted(native, python, factory):
-    result = get_metrics([python, native], factory())
-    assert result[native] == result[python]
+    python_result, native_result = _unguarded(python, native, factory())
+    assert native_result == python_result
 
 
 def test_handcrafted_absolute_values():
     assert set(EXPECTED_EXCLUSION_RATIO) == set(HANDCRAFTED_FACTORIES)
     for factory, expected in EXPECTED_EXCLUSION_RATIO.items():
-        result = get_metrics(
-            [Metric.EXCLUSION_RATIO, Metric.EXCLUSION_RATIO_NATIVE],
-            factory(),
+        python_result, native_result = _unguarded(
+            Metric.EXCLUSION_RATIO, Metric.EXCLUSION_RATIO_NATIVE, factory()
         )
-        assert result[Metric.EXCLUSION_RATIO] == {"exclusion_ratio": expected}
-        assert result[Metric.EXCLUSION_RATIO_NATIVE] == {
-            "exclusion_ratio": expected
-        }, factory.__name__
+        assert python_result == {"exclusion_ratio": expected}
+        assert native_result == {"exclusion_ratio": expected}, factory.__name__
 
 
 def test_handcrafted_ejr_plus_absolute_values():
     assert set(EXPECTED_EJR_PLUS) == set(HANDCRAFTED_FACTORIES)
     for factory, expected in EXPECTED_EJR_PLUS.items():
-        result = get_metrics(
-            [Metric.EJR_PLUS, Metric.EJR_PLUS_NATIVE], factory()
+        python_result, native_result = _unguarded(
+            Metric.EJR_PLUS, Metric.EJR_PLUS_NATIVE, factory()
         )
-        assert result[Metric.EJR_PLUS] == {"ejr_plus": expected}
-        assert result[Metric.EJR_PLUS_NATIVE] == {"ejr_plus": expected}, (
-            factory.__name__
-        )
+        assert python_result == {"ejr_plus": expected}
+        assert native_result == {"ejr_plus": expected}, factory.__name__
 
 
 def test_handcrafted_ejr_plus_strict_absolute_values():
     assert set(EXPECTED_EJR_PLUS_STRICT) == set(HANDCRAFTED_FACTORIES)
     for factory, expected in EXPECTED_EJR_PLUS_STRICT.items():
-        result = get_metrics(
-            [Metric.EJR_PLUS_STRICT, Metric.EJR_PLUS_STRICT_NATIVE],
-            factory(),
+        python_result, native_result = _unguarded(
+            Metric.EJR_PLUS_STRICT, Metric.EJR_PLUS_STRICT_NATIVE, factory()
         )
-        assert result[Metric.EJR_PLUS_STRICT] == {"ejr_plus_strict": expected}
-        assert result[Metric.EJR_PLUS_STRICT_NATIVE] == {
-            "ejr_plus_strict": expected
-        }, factory.__name__
+        assert python_result == {"ejr_plus_strict": expected}
+        assert native_result == {"ejr_plus_strict": expected}, factory.__name__
 
 
 @pytest.mark.parametrize(("native", "python"), PAIRS, ids=PAIR_IDS)
@@ -425,16 +428,51 @@ def test_ejr_plus_too_many_pb_constraints():
 
 
 def test_variable_without_value_is_rejected():
-    # documented divergence: python counts such a voter as non-excluded
-    # (None == 0 is False), native refuses the whole problem. Unreachable
-    # in the analyzer flow (every variable gets a value before analysis).
+    # get_metrics rejects it upfront for python and native metrics alike
+    # (same message as SolvedInstance). Direct calls stay unguarded: the
+    # python fn counts such a voter as non-excluded (None == 0 is False),
+    # the native handle refuses the whole problem.
     problem = make_tiny_problem()
     p3 = LpVariable("p3", cat="Binary")  # varValue None
     problem += 10 * p3 <= 20, "extra"
 
-    with pytest.raises(ValueError):
+    message = r"^Variable p3 has no value \(varValue is None\)$"
+    with pytest.raises(ValueError, match=message):
         build_solved_instance(problem)
+    for metric in (Metric.EXCLUSION_RATIO, Metric.EXCLUSION_RATIO_NATIVE):
+        with pytest.raises(ValueError, match=message):
+            get_metrics([metric], problem)
     assert exclusion_ratio(problem) == {"exclusion_ratio": 0.0}
+
+
+def test_value_guard_runs_before_handle_build(monkeypatch):
+    def boom(problem):
+        raise AssertionError("handle must not be built")
+
+    monkeypatch.setattr(native_metrics, "build_solved_instance", boom)
+    problem = make_tiny_problem()
+    problem += 10 * LpVariable("p3", cat="Binary") <= 20, "extra"
+    with pytest.raises(ValueError, match="^Variable p3 has no value"):
+        get_metrics([Metric.EXCLUSION_RATIO_NATIVE], problem)
+
+
+@pytest.mark.parametrize("native", list(NATIVE_STRATEGIES))
+def test_negative_coefficient_rejected_for_native(native):
+    # native handle itself accepts it (see parity on float_constant)
+    with pytest.raises(
+        ValueError,
+        match=r"^Objective #0 \(unnamed\) has negative coefficient for p2$",
+    ):
+        get_metrics([native], make_float_constant_problem())
+
+
+@pytest.mark.parametrize(
+    "native", [Metric.EJR_PLUS_NATIVE, Metric.EJR_PLUS_STRICT_NATIVE]
+)
+def test_cost_utility_warns_once_for_native_ejr_family(native):
+    with pytest.warns(RuntimeWarning, match="cost-scaled utilities") as rec:
+        get_metrics([native, Metric.EJR_PLUS], make_tiny_problem())
+    assert len(rec) == 1
 
 
 @pytest.mark.parametrize("weight", [0, -1, float("nan"), float("inf")])
