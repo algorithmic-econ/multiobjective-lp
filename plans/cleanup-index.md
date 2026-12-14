@@ -1,0 +1,56 @@
+# Post-metrics cleanup — index
+
+Known bugs / gaps left after metrics port (`metrics-index.md`, all 12
+merged into `feat/pabulib-metrics-base`). Triaged w/ user 2026-12-14.
+One session + small PR per plan, branch off base, PR → base (never
+main). Native twins + releases out of scope. Done plans →
+`plans/archive/`.
+
+## Decisions (user, binding)
+| ID | Item | Decision | Plan |
+|---|---|---|---|
+| A1 | MES_UTILS `remaining` truncation (`mes_utils.cpp:14` local `Utility = long long`) | fix, impact study first | 00, 01 |
+| A2 | MES_UTILS `break_ties` `choices[0]` (unordered_map order) | fix, lexicographically smallest name; golden regen ok | 00, 01 |
+| A3 | GE-blind solvers ignore non-PB `<=` caps | keep documented (future non-PB solvers ok) | — |
+| A4 | single-district all-projects UPPER → "too many PB constraint" | clear `ValueError` at generation | 04 |
+| B5 | EJR-family on cost utilities (`TODO: Check if utility was COST based`) | warning as early as possible + doc | 02 |
+| B6 | negative objective coefs | raise, every metric + doc | 02 |
+| B7 | metric-08 objective-only vars in max util | confirmed, no change | — |
+| B8 | `EJR_PLUS_STRICT_NATIVE` not registered | add | 03 |
+| B9 | varValue None: py silently wrong, native raises | one upfront guard, native msg | 02 |
+| C10 | aggregator knows 4 metrics only | add mapping | 05 |
+| C11 | new metrics not in sample smoke | add | 05 |
+| C12 | stale old waw-krk MES/PHRAGMEN rows, no new metrics | ignore | — |
+| D13 | bindings 0.0.21–0.0.25 / solvers / analyzers unreleased | release after base→main | — |
+| D14 | `wheels.yml` never run w/ HiGHS FetchContent | flagged later (user tags first) | — |
+| D15 | GH issues still open | ignore | — |
+| D16 | old bindings repo archive | ignore | — |
+| D17 | no metric-12 entry in `leftovers.md` | add | 02 |
+| D18 | Gurobi 10010 untested; no per-MIP time limit | flagged later | — |
+
+## Plans
+| NN | Unit | Plan | Branch | Depends on | Done |
+|---|---|---|---|---|---|
+| 00 | MES_UTILS impact study (report, no PR) | [cleanup-00-mes-utils-impact-plan.md](cleanup-00-mes-utils-impact-plan.md) | — (scratch) | — | [ ] |
+| 01 | MES_UTILS fix (bindings) | [cleanup-01-mes-utils-fix-plan.md](cleanup-01-mes-utils-fix-plan.md) | `fix/mes-utils` | 00 + user go | [ ] |
+| 02 | analyzers input guards + leftovers docs | [cleanup-02-analyzers-input-guards-plan.md](cleanup-02-analyzers-input-guards-plan.md) | `feat/analyzers-input-guards` | — | [ ] |
+| 03 | `EJR_PLUS_STRICT_NATIVE` | [cleanup-03-ejr-plus-strict-native-plan.md](cleanup-03-ejr-plus-strict-native-plan.md) | `feat/ejr-plus-strict-native` | — | [ ] |
+| 04 | single-district all-projects UPPER error | [cleanup-04-single-district-upper-plan.md](cleanup-04-single-district-upper-plan.md) | `fix/single-district-upper` | — | [ ] |
+| 05 | aggregator mapping + sample smoke | [cleanup-05-aggregator-new-metrics-plan.md](cleanup-05-aggregator-new-metrics-plan.md) | `feat/aggregator-new-metrics` | 03 (02 preferred) | [ ] |
+
+Suggested order: 00 (can run in background) → 02 → 03 → 04 → 05 → 01.
+
+## Shared verification (every PR)
+- each touched project: `poetry run pytest && poetry run pyright && poetry run ruff check . && poetry run ruff format --check .`
+  (experiments has no ruff → `cd analyzers && poetry run ruff check ../experiments`)
+- `cd experiments && poetry run pytest -m e2e`: golden unchanged (except 01:
+  regen, MES_UTILS rows only)
+- sample smoke (`cd experiments/sample-experiment && rm -rf results/* &&
+  poetry run ./run.sh && poetry run ./analyze.sh`) frozen refs EXACT:
+  APPROVAL 0.0033/219239/167; COST 0.0035/1.34763e11/0; COST_ORDINAL
+  0.0032/2.79444e11/0; bronowice 0.0666/4.35159e9/0 (01, 05 required)
+- per plan: `leftovers.md` entry `### From cleanup-NN (<branch>, <date>)`,
+  tick table above, move plan to `archive/`.
+
+## Notes for future sessions
+(filled as plans complete)
