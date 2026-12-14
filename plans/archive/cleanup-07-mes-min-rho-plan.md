@@ -63,3 +63,8 @@ None (report surprises).
 5. Shared verification; update frozen refs.
 6. leftovers: `### From cleanup-06` (findings summary) + `### From cleanup-07`; tick index rows 06 (if not yet) + 07; archive plan.
 7. Commit, PR → base; stop, wait for review.
+
+## Results
+- Commits: C++ min ρ + tests (exact-rational port `solvers/tests/mes_reference.py`), MES-Exp min ρ + pruning reset + README, bindings 0.0.27 + relock (lock diffs: muoblpbindings version only), docs.
+- Red on 0.0.26: 150 new/updated tests; MES-Exp w/o reset: 2 handcrafted + 7/100 seeded. Green after.
+- Golden unchanged; sample refs == cleanup-06 prediction; MES_CONSTRAINT impact + details in `leftovers.md` "From cleanup-07".

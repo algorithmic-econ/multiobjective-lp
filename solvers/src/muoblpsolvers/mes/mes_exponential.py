@@ -1,4 +1,5 @@
 import logging
+import math
 import time
 
 from muoblp.model.multi_objective_lp import MultiObjectiveLpProblem
@@ -34,10 +35,10 @@ def break_ties(
     remaining = [c for c in remaining if total_utility[c] == best_count]
     if len(remaining) > 1 and msg:
         logger.warning(
-            "Tie-breaking failed: tie between projects. Selecting first one.",
+            "Tie-breaking failed: tie between projects. Selecting smallest name.",
             extra={"remaining": remaining},
         )
-    return remaining[0]
+    return min(remaining)
 
 
 def equal_shares_exponential(
@@ -51,15 +52,21 @@ def equal_shares_exponential(
     deadline: float | None = None,
     msg: bool = True,
 ):
+    """MES with growing budgets: each outer round tops every voter up by a
+    doubling increment, then runs MES rounds (min ρ, same rule as native
+    `equal_shares_utils`, see solvers README) until nothing is affordable;
+    a winner breaking feasibility is dropped uncharged."""
     checker = FeasibilityChecker(lp)
     budget: dict[VoterId, float] = {voter: budget_init for voter in voters}
-    remaining = {}  # remaining candidate -> previous effective vote count Dict[CandidateId, int]
-    for candidate in projects:
-        if cost[candidate] > 0 and len(approvals_utilities[candidate]) > 0:
-            remaining[candidate] = total_utility[candidate]
+    # candidate -> lower bound of its current ρ (price per unit of utility)
+    min_rho: dict[CandidateId, float] = {
+        candidate: cost[candidate] / total_utility[candidate]
+        for candidate in projects
+        if cost[candidate] > 0 and total_utility[candidate] > 0
+    }
     winners = []
     i = 0
-    while len(remaining) and max(remaining.values()) > 0:
+    while len(min_rho):
         if deadline is not None and time.monotonic() > deadline:
             break
         i += 1
@@ -73,55 +80,49 @@ def equal_shares_exponential(
                     "budget overflow after %d doublings, stopping", i
                 )
             break
+        # cached ρ is a lower bound only while budgets shrink; the top-up
+        # lowers prices -> reset to the a priori bound (nobody capped)
+        for candidate in min_rho:
+            min_rho[candidate] = cost[candidate] / total_utility[candidate]
 
-        while len(remaining):
+        while len(min_rho):
             if deadline is not None and time.monotonic() > deadline:
                 break
             best: list[CandidateId] = []
-            best_eff_vote_count = 0
-            # go through remaining candidates in order of decreasing previous effective vote count
-            remaining_sorted = sorted(
-                remaining, key=lambda c: remaining[c], reverse=True
-            )
-            for candidate in remaining_sorted:
-                previous_eff_vote_count = remaining[candidate]
-                if previous_eff_vote_count < best_eff_vote_count:
-                    # c cannot be better than the best so far
+            best_rho = math.inf
+            # scan by increasing lower bound; stop once it exceeds best ρ
+            for candidate in sorted(min_rho, key=lambda c: min_rho[c]):
+                if min_rho[candidate] > best_rho:
                     break
                 money_behind_now = sum(
                     voters[voter] * budget[voter]
                     for voter, _ in approvals_utilities[candidate]
                 )
                 if money_behind_now < cost[candidate]:
-                    # c is not affordable in this round - try again after increasing budgets
-                    # del remaining[c]
+                    # not affordable in this round - retry after the top-up
                     continue
 
-                # calculate the effective vote count of c
+                # supporters by increasing budget / utility (capped first)
                 approvals_utilities[candidate].sort(
                     key=lambda voter_utility: (
                         budget[voter_utility[0]] / voter_utility[1]
                     )
                 )
                 paid_so_far = 0
-                # Σw·u of c; remaining[c] is only the cached eff vote count
-                denominator = total_utility[candidate]
+                denominator = total_utility[candidate]  # Σw·u
                 for voter, utility in approvals_utilities[candidate]:
-                    # compute payment if remaining approvers pay proportional to their utility
-                    max_payment = (cost[candidate] - paid_so_far) / denominator
-                    eff_vote_count = cost[candidate] / max_payment
-                    if max_payment * utility > budget[voter]:
-                        # voter cannot afford the payment, so pays entire remaining budget
+                    # price if this and later supporters pay ρ·u
+                    rho = (cost[candidate] - paid_so_far) / denominator
+                    if rho * utility > budget[voter]:
+                        # capped: pays whole budget
                         paid_so_far += voters[voter] * budget[voter]
                         denominator -= voters[voter] * utility
                     else:
-                        # i (and all later approvers) can afford the payment; stop here
-                        # TODO: make sure not to drop eff_vote_count below zero
-                        remaining[candidate] = eff_vote_count
-                        if eff_vote_count > best_eff_vote_count:
-                            best_eff_vote_count = eff_vote_count
+                        min_rho[candidate] = rho
+                        if rho < best_rho:
+                            best_rho = rho
                             best = [candidate]
-                        elif eff_vote_count == best_eff_vote_count:
+                        elif rho == best_rho:
                             best.append(candidate)
                         break
             if not best:
@@ -139,15 +140,14 @@ def equal_shares_exponential(
             ### remove if selecting c breaks feasibility
             if not checker.check():
                 candidate_variable.setInitialValue(0)
-                del remaining[selected]
+                del min_rho[selected]
                 continue
 
             winners.append(selected)
-            del remaining[selected]
-            # charge the approvers of selected
-            best_max_payment = cost[selected] / best_eff_vote_count
+            del min_rho[selected]
+            # charge the supporters of selected: min(ρ·u, budget)
             for voter, utility in approvals_utilities[selected]:
-                payment = best_max_payment * utility
+                payment = best_rho * utility
                 budget[voter] -= min(payment, budget[voter])
 
     return winners
