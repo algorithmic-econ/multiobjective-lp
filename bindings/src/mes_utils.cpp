@@ -11,7 +11,7 @@ using namespace std;
 
 using VoterId = string;
 using CandidateId = string;
-using Utility = long long;
+using Utility = long long;  // per-voter utility (int, B6); eff counts are double
 using Cost = double;
 
 namespace {
@@ -68,10 +68,12 @@ vector<CandidateId> equal_shares_utils(
         budget[voter] = total_budget / total_weight;
     }
 
-    unordered_map<CandidateId, Utility> remaining;
+    // candidate -> previous effective vote count (upper bound, double:
+    // truncating it skipped better candidates via the early break)
+    unordered_map<CandidateId, double> remaining;
     for (const auto& candidate : projects) {
         if (cost.at(candidate) > 0 && !approvals_utilities.at(candidate).empty()) {
-            remaining[candidate] = static_cast<Utility>(total_utility.at(candidate));
+            remaining[candidate] = total_utility.at(candidate);
         }
     }
 
