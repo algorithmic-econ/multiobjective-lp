@@ -44,7 +44,7 @@ main). Native twins + releases out of scope. Done plans →
 | 05 | aggregator mapping + sample smoke | [cleanup-05-aggregator-new-metrics-plan.md](archive/cleanup-05-aggregator-new-metrics-plan.md) | `feat/aggregator-new-metrics` | 03 (02 preferred) | [x] |
 | 06 | MES_UTILS satisfaction semantics (investigation, report) | [cleanup-06-mes-utils-semantics-plan.md](archive/cleanup-06-mes-utils-semantics-plan.md) | — (scratch) | 00 | [x] |
 | 08 | MES_EXPONENTIAL denominator fix | [cleanup-08-mes-exponential-denominator-plan.md](archive/cleanup-08-mes-exponential-denominator-plan.md) | `fix/mes-exponential-denominator` | — | [x] |
-| 07 | MES rule → min ρ, all MES users (bindings) | [cleanup-07-mes-min-rho-plan.md](cleanup-07-mes-min-rho-plan.md) | `fix/mes-min-rho` | 01, 08 merged | [ ] |
+| 07 | MES rule → min ρ, all MES users (bindings) | [cleanup-07-mes-min-rho-plan.md](archive/cleanup-07-mes-min-rho-plan.md) | `fix/mes-min-rho` | 01, 08 merged | [x] |
 
 Suggested order: 00 (can run in background) → 02 → 03 → 04 → 05 → 01.
 
@@ -55,8 +55,10 @@ Suggested order: 00 (can run in background) → 02 → 03 → 04 → 05 → 01.
   regen, MES_UTILS rows only)
 - sample smoke (`cd experiments/sample-experiment && rm -rf results/* &&
   poetry run ./run.sh && poetry run ./analyze.sh`) frozen refs EXACT:
-  APPROVAL 0.0033/219239/167; COST 0.0035/1.34763e11/0; COST_ORDINAL
-  0.0032/2.79444e11/0; bronowice 0.0666/4.35159e9/0 (01, 05 required)
+  APPROVAL 0.0046/228198/101; COST 0.0033/1.34468e11/0; COST_ORDINAL
+  0.0032/2.79233e11/0; bronowice 0.0666/4.35159e9/0 (since 07, bindings
+  0.0.27 min ρ; before: 0.0033/219239/167, 0.0035/1.34763e11/0,
+  0.0032/2.79444e11/0)
 - per plan: `leftovers.md` entry `### From cleanup-NN (<branch>, <date>)`,
   tick table above, move plan to `archive/`.
 
@@ -68,3 +70,4 @@ Suggested order: 00 (can run in background) → 02 → 03 → 04 → 05 → 01.
   `get_metrics` (`_unguarded`; float_constant has neg coefs).
 - 00: T/N fixes change nothing on golden / waw-krk (0/216); only exact-tie twins + tiny small-int instances. `equal_shares_utils` shared by MES_UTILS/ADD1/CONSTRAINT. Native == pabutools sat = u·cost (→ 06). Details: `leftovers.md` "From cleanup-00/01".
 - 01: bindings 0.0.26 (not tagged); golden no regen; sample smoke EXACT (ADD1 APPROVAL rank 139/140 swap only).
+- 07: bindings 0.0.27 (not tagged); all MES = min ρ (sat = coef), MES-Exp pruning reset on top-up; exact-rational reference `solvers/tests/mes_reference.py`; golden no regen; sample refs updated (shared block). Details: `leftovers.md` "From cleanup-07".
