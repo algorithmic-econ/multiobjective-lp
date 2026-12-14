@@ -504,9 +504,9 @@ CI (test.yml) notes for T07/future:
 
 ### From fix-mes-weights (fix/mes-weights, 2026-11-23)
 - Native MES now weight-aware (bindings 0.0.22): `voters` = `dict[id, weight]`, `total_utility` weighted double. w≡1 bit-identical (goldens unchanged). Old dedup MES results invalid → rerun.
-- Separate tickets (not fixed, would change w=1 goldens):
-  - `mes_utils.cpp` `remaining` is `unordered_map<CandidateId, long long>` but stores `eff_vote_count` (double) → truncation; affects pruning order / early `break`.
-  - `break_ties` returns `choices[0]` after cost/utility filters; order = `unordered_map` iteration → exact ties nondeterministic across weighted vs expanded inputs. Fix: final tie-break by candidate name.
+- Separate tickets → both FIXED in cleanup-01 (fix/mes-utils, bindings 0.0.26, below):
+  - ~~`mes_utils.cpp` `remaining` is `unordered_map<CandidateId, long long>` but stores `eff_vote_count` (double) → truncation; affects pruning order / early `break`.~~ FIXED
+  - ~~`break_ties` returns `choices[0]` after cost/utility filters; order = `unordered_map` iteration → exact ties nondeterministic across weighted vs expanded inputs. Fix: final tie-break by candidate name.~~ FIXED (weighted ≠ expanded on ties NOT reproduced by cleanup-00, see below)
 - PHRAGMEN dedup diff → FIXED in fix/phragmen-dedup (below).
 - waw-krk dedup MES_ADD1 rerun lives in `experiments/resources/experiment-results/independent-waw-krk-dedup-fixed/` (+ analyzer-results same name); old `independent-waw-krk-dedup` MES_ADD1 rows still stale.
 
@@ -594,3 +594,13 @@ CI (test.yml) notes for T07/future:
 - Tests: handcrafted native parity / absolute-value tests now call strategies directly (`_unguarded`): `make_float_constant_problem` has neg coefs → `get_metrics` rejects it (tested). Analyzers pytest emits ~14 deduped cost warnings (fixtures use coef == cost); no `filterwarnings`.
 - Analyzer warnings come from `Pool` workers → raw stderr, not logged / not in metrics.json; default filter dedups same text+location per worker process. Sample smoke: refs EXACT; 3 rows detected (COST, COST_ORDINAL ×2; APPROVAL none), 2 printed (dedup, 3 workers).
 - Guard cost: warszawa_2023 citywide (88k voters) ~1 s.
+
+### From cleanup-00/01 (fix/mes-utils, bindings 0.0.26, 2026-12-14)
+- Fix: `mes_utils.cpp` `remaining` (previous eff vote count) double, init without cast; `break_ties` cost → total utility → `ranges::min` name (user E2: keep cost/utility filters, not pabutools name-only); dead commented-out throw dropped. `mes_add1.cpp` `Utility = long long` alias kept: only per-voter int utilities, no truncation.
+- `equal_shares_utils` is shared: MES_UTILS, MES_ADD1 (`mes_add1.cpp`) and MES_CONSTRAINT (`mes_constrains.py`) all change.
+- Impact study (cleanup-00, scratch, variants old/T/N/T+N, MES_UTILS): golden + independent-waw-krk (54 sources × AUTO utility (COST waw / COST_ORDINAL krk) + extra APPROVAL × dedup/full = 216) → 0 selections changed in every variant, 54/54 per utility == pabutools (u·cost mapping), dedup == full. Instrumented old: warszawa APPROVAL truncation reorders 239/1071 rounds, early break skips in 38, never a better/tied candidate; COST/COST_ORDINAL 0 (eff counts huge). Random 3000 (weighted + expanded, small ints, cost utilities, forced exact twins): T alone 0 changes; N changes twin picks (FR 244/600, FS 252/600 sets); T+N vs N differs in 10 FS (truncation skipped exact-tie twins). Runtime delta noise (waw-krk 216 calls: old 20.2 s, T+N 19.7 s).
+- Truncation repro (in `solvers/tests/test_mes_utility.py`): voters v0 {c:3, a:1}, v1 {c:1, a:2, b:4}, costs a 9 / b 2 / c 12, budget 14 → fixed {b, c} (== pabutools), 0.0.25 {a, b} (round 2: c's eff 2.4 stored as 2 < a's 2.25 → break). Deterministic (distinct truncated keys). 211/3M tiny random seeds differ old vs T.
+- Weighted ≠ expanded on exact ties (fix-mes-weights claim) NOT reproduced: `best_candidates` order comes from candidate-keyed `remaining`, same keys in both forms → 0/600 twin pairs differ even on 0.0.25. N value = platform/hash-order independence + pabutools closeness. Only w≠e left: 2/1500 random pairs, float rounding (all variants).
+- Golden unchanged (e2e passes, no regen). Sample smoke refs EXACT; MES_ADD1 krakow_2024 APPROVAL rank positions 139/140 swap (exact tie, `V_BO.D10.14_24` now before `V_BO.D9.28_24`), same selected set.
+- Native vs pabutools: native maximises eff = cost/ρ ⇒ == pabutools `Additive_Cardinal_Sat` on sat = u·cost (exact-rational port 3000/3000), not sat = u → investigation cleanup-06 (semantics unchanged here). Remaining diffs vs pabutools: tie rule (cost/utility filters) and float vs exact rationals.
+- Scratch (not committed): `/private/tmp/claude-501/s/084302970763/scratchpad/cleanup-00/` (scripts, results, variant wheels).

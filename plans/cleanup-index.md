@@ -36,8 +36,8 @@ main). Native twins + releases out of scope. Done plans →
 ## Plans
 | NN | Unit | Plan | Branch | Depends on | Done |
 |---|---|---|---|---|---|
-| 00 | MES_UTILS impact study (report, no PR) | [cleanup-00-mes-utils-impact-plan.md](cleanup-00-mes-utils-impact-plan.md) | — (scratch) | — | [ ] |
-| 01 | MES_UTILS fix (bindings) | [cleanup-01-mes-utils-fix-plan.md](cleanup-01-mes-utils-fix-plan.md) | `fix/mes-utils` | 00 + user go | [ ] |
+| 00 | MES_UTILS impact study (report, no PR) | [cleanup-00-mes-utils-impact-plan.md](archive/cleanup-00-mes-utils-impact-plan.md) | — (scratch) | — | [x] |
+| 01 | MES_UTILS fix (bindings) | [cleanup-01-mes-utils-fix-plan.md](archive/cleanup-01-mes-utils-fix-plan.md) | `fix/mes-utils` | 00 + user go | [x] |
 | 02 | analyzers input guards + leftovers docs | [cleanup-02-analyzers-input-guards-plan.md](archive/cleanup-02-analyzers-input-guards-plan.md) | `feat/analyzers-input-guards` | — | [x] |
 | 03 | `EJR_PLUS_STRICT_NATIVE` | [cleanup-03-ejr-plus-strict-native-plan.md](archive/cleanup-03-ejr-plus-strict-native-plan.md) | `feat/ejr-plus-strict-native` | — | [x] |
 | 04 | single-district all-projects UPPER error | [cleanup-04-single-district-upper-plan.md](archive/cleanup-04-single-district-upper-plan.md) | `fix/single-district-upper` | — | [x] |
@@ -61,9 +61,10 @@ Suggested order: 00 (can run in background) → 02 → 03 → 04 → 05 → 01.
   tick table above, move plan to `archive/`.
 
 ## Notes for future sessions
-(filled as plans complete)
 - 02: `get_metrics` guards (None value → neg coef → cost-scaled
   `RuntimeWarning` for `EJR_FAMILY`), direct fn calls unguarded. New
   EJR-like metric → add to `EJR_FAMILY` (metrics.py) +
   `test_ejr_family_members`. Handcrafted native parity tests bypass
   `get_metrics` (`_unguarded`; float_constant has neg coefs).
+- 00: T/N fixes change nothing on golden / waw-krk (0/216); only exact-tie twins + tiny small-int instances. `equal_shares_utils` shared by MES_UTILS/ADD1/CONSTRAINT. Native == pabutools sat = u·cost (→ 06). Details: `leftovers.md` "From cleanup-00/01".
+- 01: bindings 0.0.26 (not tagged); golden no regen; sample smoke EXACT (ADD1 APPROVAL rank 139/140 swap only).
