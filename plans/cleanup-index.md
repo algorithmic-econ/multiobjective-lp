@@ -43,7 +43,7 @@ main). Native twins + releases out of scope. Done plans →
 | 04 | single-district all-projects UPPER error | [cleanup-04-single-district-upper-plan.md](archive/cleanup-04-single-district-upper-plan.md) | `fix/single-district-upper` | — | [x] |
 | 05 | aggregator mapping + sample smoke | [cleanup-05-aggregator-new-metrics-plan.md](cleanup-05-aggregator-new-metrics-plan.md) | `feat/aggregator-new-metrics` | 03 (02 preferred) | [ ] |
 | 06 | MES_UTILS satisfaction semantics (investigation, report) | [cleanup-06-mes-utils-semantics-plan.md](archive/cleanup-06-mes-utils-semantics-plan.md) | — (scratch) | 00 | [x] |
-| 08 | MES_EXPONENTIAL denominator fix | [cleanup-08-mes-exponential-denominator-plan.md](cleanup-08-mes-exponential-denominator-plan.md) | `fix/mes-exponential-denominator` | — | [ ] |
+| 08 | MES_EXPONENTIAL denominator fix | [cleanup-08-mes-exponential-denominator-plan.md](archive/cleanup-08-mes-exponential-denominator-plan.md) | `fix/mes-exponential-denominator` | — | [x] |
 | 07 | MES rule → min ρ, all MES users (bindings) | [cleanup-07-mes-min-rho-plan.md](cleanup-07-mes-min-rho-plan.md) | `fix/mes-min-rho` | 01, 08 merged | [ ] |
 
 Suggested order: 00 (can run in background) → 02 → 03 → 04 → 05 → 01.

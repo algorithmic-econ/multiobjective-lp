@@ -104,7 +104,8 @@ def equal_shares_exponential(
                     )
                 )
                 paid_so_far = 0
-                denominator = remaining[candidate]  # total utility of c
+                # Σw·u of c; remaining[c] is only the cached eff vote count
+                denominator = total_utility[candidate]
                 for voter, utility in approvals_utilities[candidate]:
                     # compute payment if remaining approvers pay proportional to their utility
                     max_payment = (cost[candidate] - paid_so_far) / denominator
