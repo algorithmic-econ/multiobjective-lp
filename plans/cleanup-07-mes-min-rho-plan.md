@@ -12,6 +12,11 @@
 - Sample smoke frozen refs change → update them (justify in leftovers).
 - MES_CONSTRAINT impact measured inside this plan (step 2) and reported
   before finishing.
+- Also fix MES_EXPONENTIAL early-break pruning (cleanup-08 finding): cached
+  score assumed upper bound, false after budget top-up between rounds →
+  candidates skipped (80/3000 seeded). Invalidate/recompute cache on
+  top-up; regression test (fails pre-fix). Scratch evidence:
+  `/private/tmp/claude-501/s/084302970763/scratchpad/cleanup-08/`.
 
 ## Design
 - `bindings/src/mes_utils.cpp`: candidate score = 1/ρ (or select min ρ

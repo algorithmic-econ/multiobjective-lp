@@ -31,6 +31,7 @@ main). Native twins + releases out of scope. Done plans →
 | E2 | MES tie rule cost→utility→name vs pabutools name-only | keep cost→utility→name (user) | 01 |
 | E3 | cleanup-06: switch all MES to min ρ, no legacy option; update sample refs; MES_CONSTRAINT impact measured in 07 | user | 07 |
 | E4 | MES_EXPONENTIAL denominator = `remaining[c]` bug | separate small PR | 08 |
+| E5 | MES_EXPONENTIAL early-break pruning invalid after budget top-up (cleanup-08) | fold into 07 | 07 |
 
 ## Plans
 | NN | Unit | Plan | Branch | Depends on | Done |
