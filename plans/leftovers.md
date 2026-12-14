@@ -577,6 +577,14 @@ CI (test.yml) notes for T07/future:
 - Var-set compare by name, same rule as `validate_pb_constraint` → exactly the rows that would have hit "too many PB constraint".
 - Tests: experiments 211→215 (+4 in `test_pabutools_to_molp.py`); red on old impl (2 raise tests). pyright 0; ruff check+format clean; `-m e2e` 2 passed, fixtures clean. Sample smoke (fresh results) EXACT frozen refs (APPROVAL 0.0033/219239/167; COST 0.0035/1.34763e11/0; COST_ORDINAL 0.0032/2.79444e11/0; bronowice 0.0666/4.35159e9/0).
 
+### From cleanup-08 (fix/mes-exponential-denominator, 2026-12-14)
+- `mes_exponential.py` denominator `remaining[c]` → `total_utility[c]` (Σw·u, as C++ `mes_utils.cpp`). Rule (max cost/ρ) unchanged (→ 07). Old: after a capped eval `remaining[c]` = eff < Σw·u → re-eval over-caps → eff underestimated, can go negative (c dead; if all remaining ≤ 0, outer loop ends) or fall through all supporters (c silently skipped); seeded sims also hit `ZeroDivisionError` (denominator → 0).
+- Repro (test `STALE_DENOMINATOR`, budget_init 1): A=6 {v1:5}, B=12 {v0:1, v2:5}, C=9 {v0:2}, budget 22. Round 2 B eff 2.4 (v2 capped), A wins; B re-eval old den 2.4 → eff −6.24 → old {A,C}, fixed {A,B}.
+- Tests: regression (direct + solver) + 60 seeded first-pass parity vs native `equal_shares_utils` (budget_init = B/(3W) → first pass budget B/W exact; native winners = prefix of MES-Exp winners). Pre-fix 9 red (2 + 7/60); post-fix 2000 seeds 0 diffs.
+- Golden: no MES_EXPONENTIAL rows (GREEDY/MES_UTILS/MES_ADD1) → unchanged; sample smoke MES_ADD1 only. No stored waw-krk MES_EXPONENTIAL results. Scratch impact (sample krakow_2024 18 districts + e2e mini 2, budget_init 1, COST/APPROVAL/COST_ORDINAL): 33/60 selection sets changed, 1 order-only.
+- Open: pruning `remaining[c] < best → break` assumes cached eff is an upper bound; false after budget top-up (eff can rise) → stale pruning skips candidates. Fixed-denominator sim, with vs without pruning: 80/3000 seeded sets differ. Not fixed (out of scope) → consider in 07 (same function).
+- Pre-existing: MES-Exp `FeasibilityChecker` (no GE) uses `lp.valid()` → needs unselected vars initialised to 0 (fixtures + `pabutools_to_molp` do; bare LP → nothing selected).
+
 ### From metric-12 (feat/metric-comparative-ejr-plus, 2026-12-11)
 - 1 Metric `COMPARATIVE_EJR_PLUS`, keys `comparative_ejr_plus` + `comparative_ejr_plus_ts_below_share` (= pabulib `strong_ejr_failures_up_to_one`, renamed). Python only.
 - `_ejr_timestamp` = pabulib batch rounds, pure python (user; numpy rejected); only voters w/ changed price repriced. Lazy heap removed (10^8 stale entries).
