@@ -38,13 +38,22 @@ def ejr_plus_native(instance: "SolvedInstance") -> dict:
     return {"ejr_plus": ejr_plus(instance, up_to_one=True)}
 
 
+def ejr_plus_strict_native(instance: "SolvedInstance") -> dict:
+    from muoblpbindings.metrics import ejr_plus
+
+    # up_to_one=False, same key as the python EJR_PLUS_STRICT metric
+    return {"ejr_plus_strict": ejr_plus(instance, up_to_one=False)}
+
+
 NATIVE_STRATEGIES: dict[Metric, Callable[["SolvedInstance"], dict]] = {
     Metric.EXCLUSION_RATIO_NATIVE: exclusion_ratio_native,
     Metric.EJR_PLUS_NATIVE: ejr_plus_native,
+    Metric.EJR_PLUS_STRICT_NATIVE: ejr_plus_strict_native,
 }
 
 # parity tests iterate this map: every native metric must be registered here
 PYTHON_COUNTERPART: dict[Metric, Metric] = {
     Metric.EXCLUSION_RATIO_NATIVE: Metric.EXCLUSION_RATIO,
     Metric.EJR_PLUS_NATIVE: Metric.EJR_PLUS,
+    Metric.EJR_PLUS_STRICT_NATIVE: Metric.EJR_PLUS_STRICT,
 }

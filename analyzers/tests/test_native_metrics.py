@@ -26,6 +26,7 @@ from muoblpanalyzers.native_metrics import (
     PYTHON_COUNTERPART,
     build_solved_instance,
     ejr_plus_native,
+    ejr_plus_strict_native,
     exclusion_ratio_native,
 )
 
@@ -80,6 +81,24 @@ EXPECTED_EJR_PLUS = {
     make_float_constant_problem: 0,  # all selected
     # p2, k=1: 100 >= 1/2 * 250 - 200 (PB cost; non-PB coef 5 ignored)
     make_non_pb_coef_problem: 0,
+}
+
+# ejr_plus_strict (no "- cost") of each handcrafted factory, by hand:
+# unelected project fails if sat < (k / n) * B for its k-th approver
+EXPECTED_EJR_PLUS_STRICT = {
+    make_tiny_problem: 1,  # p2, k=1: 100 < 1/2 * 250
+    make_ejr_violation_problem: 1,  # p2, k=1: 0 < 1/4 * 250
+    make_all_excluded_problem: 2,  # p1, p2, k=1: 0 < 1/3 * 250
+    make_none_excluded_problem: 1,  # p3, k=1: 20 < 1/3 * 100
+    # p2, k=1: 0 < 1/4 * 25; objective-only p4 not checked
+    make_objective_only_variable_problem: 1,
+    # B 100 (total_budget), n 6: p2 (v2 0), p4 (v4 0), p5 (v6 0) at k=1
+    make_multi_constraint_problem: 3,
+    make_weighted_objectives_problem: 1,  # p2, T_v2 k=2.5: 0 < 2.5/6 * 250
+    make_weighted_problem: 1,  # p2, b k=1: 0 < 1/4 * 250
+    make_weighted_problem_expanded: 1,
+    make_float_constant_problem: 0,  # all selected
+    make_non_pb_coef_problem: 1,  # p2, k=1: 100 < 1/2 * 250
 }
 
 
@@ -141,6 +160,19 @@ def test_handcrafted_ejr_plus_absolute_values():
         assert result[Metric.EJR_PLUS_NATIVE] == {"ejr_plus": expected}, (
             factory.__name__
         )
+
+
+def test_handcrafted_ejr_plus_strict_absolute_values():
+    assert set(EXPECTED_EJR_PLUS_STRICT) == set(HANDCRAFTED_FACTORIES)
+    for factory, expected in EXPECTED_EJR_PLUS_STRICT.items():
+        result = get_metrics(
+            [Metric.EJR_PLUS_STRICT, Metric.EJR_PLUS_STRICT_NATIVE],
+            factory(),
+        )
+        assert result[Metric.EJR_PLUS_STRICT] == {"ejr_plus_strict": expected}
+        assert result[Metric.EJR_PLUS_STRICT_NATIVE] == {
+            "ejr_plus_strict": expected
+        }, factory.__name__
 
 
 @pytest.mark.parametrize(("native", "python"), PAIRS, ids=PAIR_IDS)
@@ -329,6 +361,7 @@ def test_ejr_plus_up_to_one_false():
     assert native_ejr_plus(handle, up_to_one=False) == 2
     assert native_ejr_plus(handle) == 1
     assert ejr_plus_native(handle) == {"ejr_plus": 1}
+    assert ejr_plus_strict_native(handle) == {"ejr_plus_strict": 2}
 
 
 def test_ejr_plus_cost_from_pb_constraint_only():
@@ -340,8 +373,11 @@ def test_ejr_plus_cost_from_pb_constraint_only():
     handle = build_solved_instance(problem)
     assert native_ejr_plus(handle) == 0
     assert native_ejr_plus(handle, up_to_one=False) == 1
-    assert get_metrics([Metric.EJR_PLUS_STRICT], problem) == {
-        Metric.EJR_PLUS_STRICT: {"ejr_plus_strict": 1}
+    assert get_metrics(
+        [Metric.EJR_PLUS_STRICT, Metric.EJR_PLUS_STRICT_NATIVE], problem
+    ) == {
+        Metric.EJR_PLUS_STRICT: {"ejr_plus_strict": 1},
+        Metric.EJR_PLUS_STRICT_NATIVE: {"ejr_plus_strict": 1},
     }
 
 
