@@ -566,3 +566,8 @@ CI (test.yml) notes for T07/future:
 - Python only, verbatim algorithm (user: no perf work). independent-waw-krk warszawa_2023 citywide (78 904 voters, 138 vars) incl. LP read: STRONG_EJR_PLUS 16.5–24.1 s, _STRICT 18.7–26.9 s (EJR_PLUS ~2 s). GREEDY 19 vs EJR+ 12; MES/Phragmen 0 (= EJR+); strict == EJR_PLUS_STRICT (79/116/74). Native twin = follow-up.
 - Pabulib would ZeroDivisionError on u == 0 key whose x lost all utility; we skip u == 0 terms and use c's price when sat_map[x] <= 0. Neg coefs not handled (as 09/10).
 - Never-run in pabulib (`for e in elections` on tuples) → only cross-check (ast-extracted fn, `make_random_problem` 300 seeds, weights cleared, voters w/ 0 approvals dropped) as reference.
+
+### From cleanup-03 (feat/ejr-plus-strict-native, 2026-12-14)
+- `EJR_PLUS_STRICT_NATIVE` registered (`ejr_plus(instance, up_to_one=False)`, key `ejr_plus_strict`); no C++ change. cleanup-02 not merged yet → NOT in `EJR_FAMILY`; 02 must add it (its plan says so).
+- Tests: `EXPECTED_EJR_PLUS_STRICT` (all handcrafted, = python `test_ejr_plus_strict` hand values); random/roundtrip/handle parity via `PYTHON_COUNTERPART`; e2e native parity row auto.
+- Pre-existing: analyzers README metric table lists only original 6 python metrics (no `EJR_PLUS_STRICT` etc.).
