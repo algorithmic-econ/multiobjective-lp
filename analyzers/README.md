@@ -47,6 +47,27 @@ PB constraint = single `<=` constraint covering all candidates
 (`muoblpsolvers.election_solver.validate_pb_constraint`); missing or ambiguous
 raises.
 
+## Input requirements
+Checked by `get_metrics` before any metric (and before the native handle
+is built), in this order:
+1. Solved problem: every variable (incl. objective-only ones; pulp's
+   `__dummy` skipped) has a value, else `ValueError("Variable {name} has no
+   value (varValue is None)")` (same message as the native handle).
+2. Non-negative utilities: every objective coefficient ≥ 0, else
+   `ValueError("Objective {name} has negative coefficient for {var}")`
+   (unnamed objective → `#{index} (unnamed)`). Objective constants are not
+   checked.
+3. EJR-family metrics (`EJR_FAMILY` in `metrics.py`: `EJR_PLUS*`,
+   `STRONG_EJR_PLUS*`, `COMPARATIVE_EJR_PLUS`) assume approval-like
+   utilities. If any objective is cost-scaled (≥ 1 nonzero coef, every
+   nonzero coef = k · PB cost, integer k ≥ 1: COST, COST_ORDINAL,
+   COST_CUMULATIVE utilities) one `RuntimeWarning` is emitted per call.
+   Skipped without a unique PB constraint. Can also fire for other
+   utilities when every coef happens to be a multiple of the cost (e.g. a
+   voter approving only cost-1 projects).
+
+Direct metric function calls (`ejr_plus(problem)`, ...) are unguarded.
+
 ## Native metrics
 C++ implementations from `muoblpbindings.metrics`, each a twin of a python
 metric (`PYTHON_COUNTERPART`) with identical results (parity-tested, exact).

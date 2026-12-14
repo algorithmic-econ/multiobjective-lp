@@ -1,13 +1,15 @@
+import warnings
 from collections.abc import Mapping, Sequence
 from typing import cast
 
 import pytest
 from muoblp.model.multi_objective_lp import MultiObjectiveLpProblem
-from pulp import LpAffineExpression, LpVariable
+from pulp import LpAffineExpression, LpVariable, PulpSolverError
 
 from muoblpanalyzers import native_metrics
 from muoblpanalyzers.metric import Metric
 from muoblpanalyzers.metrics import (
+    EJR_FAMILY,
     PYTHON_STRATEGIES,
     avg_cost,
     avg_cumulative_satisfaction,
@@ -1306,3 +1308,186 @@ def test_handle_built_once_for_native_metrics(monkeypatch):
         make_tiny_problem(),
     )
     assert len(calls) == 1
+
+
+# --- get_metrics input guards -------------------------------------------
+# order: varValue None -> negative coef -> cost-scaled warning; direct
+# metric fn calls stay unguarded
+
+
+def test_get_metrics_rejects_variable_without_value():
+    problem = make_tiny_problem()
+    p3 = LpVariable("p3", cat="Binary")  # varValue None
+    problem += 10 * p3 <= 20, "extra"
+
+    with pytest.raises(
+        ValueError, match=r"^Variable p3 has no value \(varValue is None\)$"
+    ):
+        get_metrics([Metric.EXCLUSION_RATIO], problem)
+    # unguarded direct call: None == 0 is False -> silently 0.0
+    assert exclusion_ratio(problem) == {"exclusion_ratio": 0.0}
+
+
+def test_get_metrics_rejects_objective_only_variable_without_value():
+    problem = make_objective_only_variable_problem()
+    problem.objectives[0][LpVariable("zz", cat="Binary")] = 3
+
+    with pytest.raises(ValueError, match="^Variable zz has no value"):
+        get_metrics([Metric.SUM_OBJECTIVES], problem)
+
+
+def test_get_metrics_skips_dummy_without_value():
+    problem = make_tiny_problem()
+    problem.fixObjective()  # `__dummy`, varValue None
+    assert "__dummy" in {v.name for v in problem.variables()}
+    assert get_metrics([Metric.EXCLUSION_RATIO], problem) == {
+        Metric.EXCLUSION_RATIO: {"exclusion_ratio": 0.0}
+    }
+
+
+def test_get_metrics_value_guard_before_negative_guard():
+    problem = make_float_constant_problem()  # negative coefs
+    problem += 10 * LpVariable("p9", cat="Binary") <= 20, "extra"
+
+    with pytest.raises(ValueError, match="^Variable p9 has no value"):
+        get_metrics([Metric.SUM_OBJECTIVES], problem)
+
+
+@pytest.mark.parametrize(
+    "metric", [Metric.SUM_OBJECTIVES, Metric.INSTANCE_SIZE, Metric.EJR_PLUS]
+)
+def test_get_metrics_rejects_negative_coefficient(metric):
+    # float_constant: first objective (unnamed) {p1: 1.5, p2: -1.5}
+    with pytest.raises(
+        ValueError,
+        match=r"^Objective #0 \(unnamed\) has negative coefficient for p2$",
+    ):
+        get_metrics([metric], make_float_constant_problem())
+
+
+def test_get_metrics_negative_coefficient_named_and_sorted():
+    # v2 {p1: 100, p2: 200} -> p2 -1, p1 -1: first by name -> p1
+    problem = make_non_pb_coef_problem()
+    v2 = problem.objectives[1]
+    for var in v2:
+        v2[var] = -1
+
+    with pytest.raises(
+        ValueError, match="^Objective v2 has negative coefficient for p1$"
+    ):
+        get_metrics([Metric.TOTAL_COST], problem)
+
+
+def test_get_metrics_zero_coefficient_ok():
+    problem = make_tiny_problem()
+    v2 = problem.objectives[1]
+    for var in v2:
+        v2[var] = 0
+    assert get_metrics([Metric.SUM_OBJECTIVES], problem) == {
+        Metric.SUM_OBJECTIVES: {"sum": 100}
+    }
+
+
+COST_WARNING = "cost-scaled utilities"
+
+
+def _no_warnings(metrics, problem):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        return get_metrics(metrics, problem)
+
+
+def test_ejr_family_members():
+    assert {
+        Metric.EJR_PLUS,
+        Metric.EJR_PLUS_NATIVE,
+        Metric.EJR_PLUS_STRICT,
+        Metric.EJR_PLUS_STRICT_NATIVE,
+        Metric.EJR_PLUS_UP_TO_BEST,
+        Metric.EJR_PLUS_DEGREE,
+        Metric.STRONG_EJR_PLUS,
+        Metric.STRONG_EJR_PLUS_STRICT,
+        Metric.COMPARATIVE_EJR_PLUS,
+    } == EJR_FAMILY
+
+
+@pytest.mark.parametrize(
+    "metric", sorted(EJR_FAMILY - set(native_metrics.NATIVE_STRATEGIES))
+)
+def test_cost_utility_warns_once_for_ejr_family(metric):
+    # tiny: every coef == PB cost (COST utility)
+    with pytest.warns(RuntimeWarning, match=COST_WARNING) as record:
+        get_metrics([metric, Metric.EJR_PLUS], make_tiny_problem())
+    assert len(record) == 1
+    # stacklevel -> caller of get_metrics
+    assert record[0].filename == __file__
+
+
+@pytest.mark.parametrize(
+    "objectives",
+    [
+        # COST_ORDINAL-like: rank weights 2, 1
+        [{"p1": 200, "p2": 200}],
+        # COST_CUMULATIVE-like: points 3, 5
+        [{"p1": 300, "p2": 1000}],
+        # any objective suffices (others approval-like)
+        [{"p1": 1}, {"p2": 1}, {"p1": 100}],
+        # zero coef ignored
+        [{"p1": 100, "p2": 0}],
+    ],
+)
+def test_cost_scaled_utilities_warn(objectives):
+    problem = _strong_ejr_problem(
+        objectives, {"p1": 100, "p2": 200}, set(), 250
+    )
+    with pytest.warns(RuntimeWarning, match=COST_WARNING) as record:
+        get_metrics([Metric.EJR_PLUS], problem)
+    assert len(record) == 1
+
+
+@pytest.mark.parametrize(
+    ("objectives", "costs"),
+    [
+        # APPROVAL / ORDINAL / CUMULATIVE-like
+        ([{"p1": 1, "p2": 1}, {"p2": 1}], {"p1": 100, "p2": 200}),
+        ([{"p1": 2, "p2": 1}], {"p1": 100, "p2": 200}),
+        # mixed: one coef not a multiple
+        ([{"p1": 100, "p2": 300}], {"p1": 100, "p2": 200}),
+        # below cost (ratio < 1)
+        ([{"p1": 50}], {"p1": 100, "p2": 200}),
+        # all-zero and empty objectives
+        ([{"p1": 0}, {}], {"p1": 100, "p2": 200}),
+        # PB cost 0 w/ nonzero coef
+        ([{"p1": 5}], {"p1": 0, "p2": 200}),
+    ],
+)
+def test_non_cost_utilities_do_not_warn(objectives, costs):
+    problem = _strong_ejr_problem(objectives, costs, set(), 250)
+    _no_warnings([Metric.EJR_PLUS], problem)
+
+
+def test_cost_utility_objective_only_var_not_matching():
+    # p3 in objective only (no PB cost) -> v3 {p3: 7} not cost-scaled;
+    # v1 {p1: 10}, v2 {p2: 20} are (== PB cost)
+    problem = make_objective_only_variable_problem()
+    problem.set_objectives(problem.objectives[2:3])
+    _no_warnings([Metric.EJR_PLUS], problem)
+
+
+def test_cost_utility_without_ejr_family_does_not_warn():
+    _no_warnings(
+        [Metric.AVG_COST, Metric.SUM_OBJECTIVES, Metric.EXCLUSION_RATIO],
+        make_tiny_problem(),
+    )
+
+
+def test_cost_utility_without_pb_constraint_skips_warning():
+    # p3 outside the PB constraint -> no PB constraint; metric raises itself
+    problem = make_tiny_problem()
+    p3 = LpVariable("p3", cat="Binary")
+    p3.setInitialValue(0)
+    problem += 10 * p3 <= 20, "extra"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(PulpSolverError, match="does not have"):
+            get_metrics([Metric.EJR_PLUS], problem)

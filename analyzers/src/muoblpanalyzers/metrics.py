@@ -1,18 +1,42 @@
 import math
+import warnings
 from collections.abc import Callable
 from typing import cast
 
 from muoblp.model.multi_objective_lp import MultiObjectiveLpProblem
 from muoblpsolvers.election_solver import validate_pb_constraint
-from pulp import LpAffineExpression
+from pulp import LpAffineExpression, PulpSolverError
 
 from muoblpanalyzers import native_metrics
 from muoblpanalyzers.metric import Metric
 
 
+# metrics assuming approval-like utilities (cost-scaled ones -> warning)
+EJR_FAMILY: frozenset[Metric] = frozenset({
+    Metric.EJR_PLUS,
+    Metric.EJR_PLUS_NATIVE,
+    Metric.EJR_PLUS_STRICT,
+    Metric.EJR_PLUS_STRICT_NATIVE,
+    Metric.EJR_PLUS_UP_TO_BEST,
+    Metric.EJR_PLUS_DEGREE,
+    Metric.STRONG_EJR_PLUS,
+    Metric.STRONG_EJR_PLUS_STRICT,
+    Metric.COMPARATIVE_EJR_PLUS,
+})
+
+COST_UTILITY_WARNING = (
+    "cost-scaled utilities detected (objective coefs are integer multiples"
+    " of PB costs): EJR-family metrics assume approval-like utilities"
+)
+
+
 def get_metrics(
     metrics: list[Metric], problem: MultiObjectiveLpProblem
 ) -> dict[str, dict]:
+    # input guards (direct metric fn calls stay unguarded)
+    _require_values(problem)
+    _require_nonnegative_utilities(problem)
+    _warn_if_cost_utility(problem, metrics)
     # native handle built once per problem, only if a native metric is asked
     instance = (
         native_metrics.build_solved_instance(problem)
@@ -38,6 +62,75 @@ def get_metric_strategy(
         return PYTHON_STRATEGIES[metric]
     except KeyError:
         raise NotImplementedError("Metric not implemented") from None
+
+
+def _require_values(problem: MultiObjectiveLpProblem) -> None:
+    # SolvedInstance traversal order + message: variables() (name-sorted,
+    # w/o pulp's `__dummy`), then objective-only vars in objectives order
+    variables = [
+        *(var for var in problem.variables() if var.name != "__dummy"),
+        *(var for obj in problem.objectives for var in obj),
+    ]
+    for var in variables:
+        if var.varValue is None:
+            raise ValueError(
+                f"Variable {var.name} has no value (varValue is None)"
+            )
+
+
+def _objective_label(objective: LpAffineExpression, index: int) -> str:
+    if objective.name is None:
+        return f"#{index} (unnamed)"
+    return objective.name
+
+
+def _require_nonnegative_utilities(problem: MultiObjectiveLpProblem) -> None:
+    # coefs only; constants are not checked
+    for index, obj in enumerate(problem.objectives):
+        for var in sorted(obj, key=lambda v: v.name):
+            if obj[var] < 0:
+                raise ValueError(
+                    f"Objective {_objective_label(obj, index)} has negative"
+                    f" coefficient for {var.name}"
+                )
+
+
+def _is_cost_scaled(
+    objective: LpAffineExpression, costs: dict[str, float]
+) -> bool:
+    # COST / COST_ORDINAL / COST_CUMULATIVE (experiments pabutools_to_molp):
+    # coef = PB cost * k, k int >= 1 (rank weight / points). Zero coefs
+    # ignored; >= 1 nonzero required; var w/o positive PB cost -> no.
+    # rel_tol absorbs LP-file float rounding
+    nonzero = [(var.name, coef) for var, coef in objective.items() if coef]
+    if not nonzero:
+        return False
+    for name, coef in nonzero:
+        cost = costs.get(name, 0)
+        if cost <= 0:
+            return False
+        ratio = coef / cost
+        k = round(ratio)
+        if k < 1 or not math.isclose(ratio, k, rel_tol=1e-9):
+            return False
+    return True
+
+
+def _warn_if_cost_utility(
+    problem: MultiObjectiveLpProblem, metrics: list[Metric]
+) -> None:
+    # any cost-scaled objective -> one warning per call. Known false
+    # positive: approval/ordinal/cumulative voter whose every coef is a
+    # multiple of the cost (e.g. only cost-1 projects)
+    if EJR_FAMILY.isdisjoint(metrics):
+        return
+    try:
+        costs = _pb_costs(problem)
+    except PulpSolverError:
+        return  # no unique PB constraint: metrics raise their own error
+    if any(_is_cost_scaled(obj, costs) for obj in problem.objectives):
+        # stacklevel 3 -> caller of get_metrics
+        warnings.warn(COST_UTILITY_WARNING, RuntimeWarning, stacklevel=3)
 
 
 def _weight(
@@ -261,7 +354,6 @@ def _ejr_plus_failures(
     # if up_to_one). `satisfaction` aligned w/ problem.objectives (default
     # obj.value()). Objective-only vars ignored (as native). Costs from the
     # PB constraint only (other constraints may use other coefs)
-    # TODO: Check if utility was COST based
     costs = _pb_costs(problem) if up_to_one else {}
     budget = _budget(problem)
     if satisfaction is None:
@@ -316,7 +408,8 @@ def ejr_plus_up_to_best(problem: MultiObjectiveLpProblem) -> dict:
     # pabulib ejr_plus_violations_up_to_best: sat_v + max util of an
     # unselected approved var (floored at 0 = pabulib init), then strict
     # EJR+. Unselected objective-only vars count in the max, but are not
-    # checked as projects (as 07)
+    # checked as projects (as 07); objective-only vars in max util:
+    # user-confirmed (B7)
     selected = _selected(problem)
     satisfaction = [
         cast(float, obj.value())
@@ -471,7 +564,6 @@ def _strong_ejr_plus_failures(
     # `_strong_ejr_plus_violated`. threshold = B / Σ w. Candidates as
     # `_ejr_plus_failures` (objective-only vars not checked); selected var
     # w/o PB cost -> ValueError; cost 0 and budget 0 ok
-    # TODO: Check if utility was COST based
     costs = _pb_costs(problem)
     selected = _selected(problem)
     for name in sorted(selected):
