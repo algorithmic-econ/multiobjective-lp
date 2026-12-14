@@ -40,7 +40,7 @@ main). Native twins + releases out of scope. Done plans →
 | 01 | MES_UTILS fix (bindings) | [cleanup-01-mes-utils-fix-plan.md](cleanup-01-mes-utils-fix-plan.md) | `fix/mes-utils` | 00 + user go | [ ] |
 | 02 | analyzers input guards + leftovers docs | [cleanup-02-analyzers-input-guards-plan.md](cleanup-02-analyzers-input-guards-plan.md) | `feat/analyzers-input-guards` | — | [ ] |
 | 03 | `EJR_PLUS_STRICT_NATIVE` | [cleanup-03-ejr-plus-strict-native-plan.md](archive/cleanup-03-ejr-plus-strict-native-plan.md) | `feat/ejr-plus-strict-native` | — | [x] |
-| 04 | single-district all-projects UPPER error | [cleanup-04-single-district-upper-plan.md](cleanup-04-single-district-upper-plan.md) | `fix/single-district-upper` | — | [ ] |
+| 04 | single-district all-projects UPPER error | [cleanup-04-single-district-upper-plan.md](archive/cleanup-04-single-district-upper-plan.md) | `fix/single-district-upper` | — | [x] |
 | 05 | aggregator mapping + sample smoke | [cleanup-05-aggregator-new-metrics-plan.md](cleanup-05-aggregator-new-metrics-plan.md) | `feat/aggregator-new-metrics` | 03 (02 preferred) | [ ] |
 | 06 | MES_UTILS satisfaction semantics (investigation, report) | [cleanup-06-mes-utils-semantics-plan.md](archive/cleanup-06-mes-utils-semantics-plan.md) | — (scratch) | 00 | [x] |
 | 08 | MES_EXPONENTIAL denominator fix | [cleanup-08-mes-exponential-denominator-plan.md](cleanup-08-mes-exponential-denominator-plan.md) | `fix/mes-exponential-denominator` | — | [ ] |
