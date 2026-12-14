@@ -27,6 +27,11 @@ main). Native twins + releases out of scope. Done plans →
 | D16 | old bindings repo archive | ignore | — |
 | D17 | no metric-12 entry in `leftovers.md` | add | 02 |
 | D18 | Gurobi 10010 untested; no per-MIP time limit | flagged later | — |
+| E1 | native MES_UTILS ranks by cost/ρ ≡ pabutools sat = u·cost (cleanup-00) | investigate (user) | 06 |
+| E2 | MES tie rule cost→utility→name vs pabutools name-only | keep cost→utility→name (user) | 01 |
+| E3 | cleanup-06: switch all MES to min ρ, no legacy option; update sample refs; MES_CONSTRAINT impact measured in 07 | user | 07 |
+| E4 | MES_EXPONENTIAL denominator = `remaining[c]` bug | separate small PR | 08 |
+| E5 | MES_EXPONENTIAL early-break pruning invalid after budget top-up (cleanup-08) | fold into 07 | 07 |
 
 ## Plans
 | NN | Unit | Plan | Branch | Depends on | Done |
@@ -34,9 +39,12 @@ main). Native twins + releases out of scope. Done plans →
 | 00 | MES_UTILS impact study (report, no PR) | [cleanup-00-mes-utils-impact-plan.md](cleanup-00-mes-utils-impact-plan.md) | — (scratch) | — | [ ] |
 | 01 | MES_UTILS fix (bindings) | [cleanup-01-mes-utils-fix-plan.md](cleanup-01-mes-utils-fix-plan.md) | `fix/mes-utils` | 00 + user go | [ ] |
 | 02 | analyzers input guards + leftovers docs | [cleanup-02-analyzers-input-guards-plan.md](cleanup-02-analyzers-input-guards-plan.md) | `feat/analyzers-input-guards` | — | [ ] |
-| 03 | `EJR_PLUS_STRICT_NATIVE` | [cleanup-03-ejr-plus-strict-native-plan.md](cleanup-03-ejr-plus-strict-native-plan.md) | `feat/ejr-plus-strict-native` | — | [ ] |
+| 03 | `EJR_PLUS_STRICT_NATIVE` | [cleanup-03-ejr-plus-strict-native-plan.md](archive/cleanup-03-ejr-plus-strict-native-plan.md) | `feat/ejr-plus-strict-native` | — | [x] |
 | 04 | single-district all-projects UPPER error | [cleanup-04-single-district-upper-plan.md](archive/cleanup-04-single-district-upper-plan.md) | `fix/single-district-upper` | — | [x] |
 | 05 | aggregator mapping + sample smoke | [cleanup-05-aggregator-new-metrics-plan.md](cleanup-05-aggregator-new-metrics-plan.md) | `feat/aggregator-new-metrics` | 03 (02 preferred) | [ ] |
+| 06 | MES_UTILS satisfaction semantics (investigation, report) | [cleanup-06-mes-utils-semantics-plan.md](archive/cleanup-06-mes-utils-semantics-plan.md) | — (scratch) | 00 | [x] |
+| 08 | MES_EXPONENTIAL denominator fix | [cleanup-08-mes-exponential-denominator-plan.md](cleanup-08-mes-exponential-denominator-plan.md) | `fix/mes-exponential-denominator` | — | [ ] |
+| 07 | MES rule → min ρ, all MES users (bindings) | [cleanup-07-mes-min-rho-plan.md](cleanup-07-mes-min-rho-plan.md) | `fix/mes-min-rho` | 01, 08 merged | [ ] |
 
 Suggested order: 00 (can run in background) → 02 → 03 → 04 → 05 → 01.
 

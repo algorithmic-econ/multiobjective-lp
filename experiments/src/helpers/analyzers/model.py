@@ -50,6 +50,7 @@ class AnalyzerResult(StrictModel):
     COMPARATIVE_EJR_PLUS: dict[str, Any] | None = None
     EXCLUSION_RATIO_NATIVE: dict[str, Any] | None = None
     EJR_PLUS_NATIVE: dict[str, Any] | None = None
+    EJR_PLUS_STRICT_NATIVE: dict[str, Any] | None = None
 
 
 class AnalyzerFailure(StrictModel):

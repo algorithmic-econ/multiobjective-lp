@@ -567,6 +567,11 @@ CI (test.yml) notes for T07/future:
 - Pabulib would ZeroDivisionError on u == 0 key whose x lost all utility; we skip u == 0 terms and use c's price when sat_map[x] <= 0. Neg coefs not handled (as 09/10).
 - Never-run in pabulib (`for e in elections` on tuples) → only cross-check (ast-extracted fn, `make_random_problem` 300 seeds, weights cleared, voters w/ 0 approvals dropped) as reference.
 
+### From cleanup-03 (feat/ejr-plus-strict-native, 2026-12-14)
+- `EJR_PLUS_STRICT_NATIVE` registered (`ejr_plus(instance, up_to_one=False)`, key `ejr_plus_strict`); no C++ change. cleanup-02 not merged yet → NOT in `EJR_FAMILY`; 02 must add it (its plan says so).
+- Tests: `EXPECTED_EJR_PLUS_STRICT` (all handcrafted, = python `test_ejr_plus_strict` hand values); random/roundtrip/handle parity via `PYTHON_COUNTERPART`; e2e native parity row auto.
+- Pre-existing: analyzers README metric table lists only original 6 python metrics (no `EJR_PLUS_STRICT` etc.).
+
 ### From cleanup-04 (fix/single-district-upper, 2026-12-14)
 - `pabutools_to_multi_objective_lp`: config constraint w/ sense LE whose var set == all project vars → `ValueError("constraint '<name>' covers all projects, duplicating the budget constraint; drop it or lower the budget instead")`. Checked after T31 name-collision check → multi-district DISTRICT/UPPER still gets collision msg. Fires on single-district DISTRICT/UPPER and any CATEGORY/UPPER covering every project (incl. multi-district). GE untouched. T31 note above marked resolved.
 - Var-set compare by name, same rule as `validate_pb_constraint` → exactly the rows that would have hit "too many PB constraint".

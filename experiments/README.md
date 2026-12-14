@@ -42,7 +42,8 @@ project wires them into `analyzer_runner.py` (`AnalyzerConfig.metrics`, one
 ## Native metrics
 Some analyzer metrics are C++ implementations from `muoblpbindings.metrics`.
 They have their own `Metric` names (currently `EXCLUSION_RATIO_NATIVE`, twin of
-`EXCLUSION_RATIO`, and `EJR_PLUS_NATIVE`, twin of `EJR_PLUS`) and own result
+`EXCLUSION_RATIO`, `EJR_PLUS_NATIVE`, twin of `EJR_PLUS`, and
+`EJR_PLUS_STRICT_NATIVE`, twin of `EJR_PLUS_STRICT`) and own result
 columns; request them in the analyzer config
 `metrics` like any other. Both variants can run in one analysis.
 

@@ -36,6 +36,7 @@ ejr_plus(problem)  # single metric -> {"ejr_plus": 0}
 | `TOTAL_COST` | `total_cost` | `{"total_cost": float}` | needs PB constraint |
 | `EXCLUSION_RATIO_NATIVE` | native | same as `EXCLUSION_RATIO` | needs `[native]` |
 | `EJR_PLUS_NATIVE` | native | same as `EJR_PLUS` | needs `[native]` |
+| `EJR_PLUS_STRICT_NATIVE` | native | same as `EJR_PLUS_STRICT` | needs `[native]` |
 
 Voter weight = `problem.objectives_weights[objective.name]` (multiplicity
 of deduplicated identical voters; unnamed / absent → 1; float ok,

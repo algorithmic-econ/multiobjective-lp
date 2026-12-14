@@ -26,3 +26,5 @@ class Metric(StrEnum):
     EXCLUSION_RATIO_NATIVE = "EXCLUSION_RATIO_NATIVE"
     # native (C++ bindings) twin of EJR_PLUS
     EJR_PLUS_NATIVE = "EJR_PLUS_NATIVE"
+    # native (C++ bindings) twin of EJR_PLUS_STRICT
+    EJR_PLUS_STRICT_NATIVE = "EJR_PLUS_STRICT_NATIVE"
