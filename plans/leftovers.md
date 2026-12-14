@@ -618,7 +618,7 @@ CI (test.yml) notes for T07/future:
 - Plots: `col_wrap=2`, `col_order` = series order in both modes (city mode was alphabetical); bucket legend anchored right under the grid (fixed `bottom=0.18` left a big gap on tall grids). Pre-existing `MatplotlibDeprecationWarning` (float bbox in `savefig`, matplotlib 3.10) untouched.
 - Left as is (user S5): city/bucket mode average across utilities (hue = Solver only), e.g. sample city plot `Krakow` EJR Plus = mean(167, 0, 0) = 55.7.
 - Sample config 5 → 18 metrics: + 10 new python (all but STRONG_EJR_PLUS(+_STRICT), COMPARATIVE_EJR_PLUS, user S1) + 3 native twins (S3). `test_models.py` count 5 → 18; sample README metric list (was stale) + JSON example + aggregator note.
-- Frozen refs (MES_ADD1, current MES rule; cleanup-07 refreshes): old EXACT (APPROVAL 0.0033/219239/167; COST 0.0035/1.34763e11/0; COST_ORDINAL 0.0032/2.79444e11/0; bronowice 0.0666/4.35159e9/0). New, order krakow APPROVAL / COST / COST_ORDINAL / bronowice COST_ORDINAL (table rounding as printed by `analyze.sh`):
+- Frozen refs (MES_ADD1, pre-0.0.27 rule; refreshed in cleanup-07 entry): old EXACT (APPROVAL 0.0033/219239/167; COST 0.0035/1.34763e11/0; COST_ORDINAL 0.0032/2.79444e11/0; bronowice 0.0666/4.35159e9/0). New, order krakow APPROVAL / COST / COST_ORDINAL / bronowice COST_ORDINAL (table rounding as printed by `analyze.sh`):
   - AVG_SATISFACTION 3.36767 / 2.07006e+06 / 4.29247e+06 / 1.18831e+06
   - AVG_SCORE_SATISFACTION 4.72001e-05 / 3.33019 / 6.71321 / 3.07837
   - AVG_CUMULATIVE_SATISFACTION 0.561279 / 0.570601 / 0.57514 / 0.446002
@@ -656,3 +656,14 @@ CI (test.yml) notes for T07/future:
   Category LBs mostly feasible at iteration 1 (→ same as MES_UTILS impact). District LBs never reached feasibility in either version (cost scaling `int(cost·ratio)` of violated districts; pre-existing); min ρ leaves more violated districts and spends less (68.2→59.6 %, 59.3→48.3 %). warszawa_2023 dir dropped (>15 min/variant). Category-file timings from 4 concurrent jobs (noisy). Scripts/results: `/private/tmp/claude-501/s/084302970763/scratchpad/cleanup-07/`.
 - e2e golden unchanged (no regen). Sample smoke new frozen refs (== cleanup-06 prediction): APPROVAL 0.0046/228198/101, COST 0.0033/1.34468e11/0, COST_ORDINAL 0.0032/2.79233e11/0, bronowice 0.0666/4.35159e9/0 (unchanged).
 - Stale: stored `independent-waw-krk*` MES results (MES_ADD1 etc.) computed with the old rule; not rerun (C12).
+- New-metric sample refs refreshed under min ρ (rebase onto cleanup-05 #100, 0.0.27, fresh `results/`, cleanup-05 config; supersede cleanup-05's values), order krakow APPROVAL / COST / COST_ORDINAL / bronowice COST_ORDINAL:
+  - AVG_SATISFACTION 3.50529 / 2.06552e+06 / 4.28922e+06 / 1.18831e+06
+  - AVG_SCORE_SATISFACTION 5.05616e-05 / 3.36767 / 6.74071 / 3.07837
+  - AVG_CUMULATIVE_SATISFACTION 0.584215 / 0.56967 / 0.574404 / 0.446002
+  - AVG_CUMULATIVE_SCORE_SATISFACTION 0.758381 / 0.561279 / 0.561726 / 0.513062
+  - AVG_COST 144970 / 184448 / 182535 / 247332
+  - BUDGET_EXHAUSTION 0.989577 / 0.994414 / 0.999972 / 0.989237
+  - EJR_PLUS_STRICT 376 / 266 / 260 / 10; EJR_PLUS_UP_TO_BEST 376 / 0 / 0 / 0
+  - EJR_PLUS_DEGREE 0.453472 / 1.73699 / 3.79334 / 2.92932
+  - POWER_INEQUALITY 0.177329 / 0.161637 / 0.163585 / 0.24336
+  - natives == python; bronowice unchanged. COST row's AVG_SCORE_SATISFACTION / AVG_COST / BUDGET_EXHAUSTION / POWER_INEQUALITY == old-rule APPROVAL values (old APPROVAL ≡ new COST selection, cleanup-06).
