@@ -17,6 +17,7 @@ from muoblpanalyzers import native_metrics
 from muoblpanalyzers.metric import Metric
 from muoblpanalyzers.metrics import (
     ejr_plus,
+    ejr_plus_up_to_best,
     exclusion_ratio,
     get_metric_strategy,
     get_metrics,
@@ -27,6 +28,7 @@ from muoblpanalyzers.native_metrics import (
     build_solved_instance,
     ejr_plus_native,
     ejr_plus_strict_native,
+    ejr_plus_up_to_best_native,
     exclusion_ratio_native,
 )
 
@@ -40,6 +42,7 @@ from .fixtures.problem_factories import (
     make_none_excluded_problem,
     make_objective_only_variable_problem,
     make_random_problem,
+    make_random_sparse_problem,
     make_tiny_problem,
     make_weighted_objectives_problem,
     make_weighted_problem,
@@ -99,6 +102,24 @@ EXPECTED_EJR_PLUS_STRICT = {
     make_weighted_problem_expanded: 1,
     make_float_constant_problem: 0,  # all selected
     make_non_pb_coef_problem: 1,  # p2, k=1: 100 < 1/2 * 250
+}
+
+# ejr_plus_up_to_best: strict EJR+ w/ sat = value + max unselected coef in
+# the objective (objective-only vars too); first 7 + non_pb from
+# test_metrics.py::test_ejr_plus_up_to_best, rest by hand
+EXPECTED_EJR_PLUS_UP_TO_BEST = {
+    make_tiny_problem: 0,  # p2: v2 100 + 200 >= 1/2 * 250
+    make_ejr_violation_problem: 1,  # p2: v3 0 + 10 < 1/4 * 250
+    make_all_excluded_problem: 0,  # max(100, 200) for v2
+    make_none_excluded_problem: 1,  # p3: v3 30 + 30 < 2/3 * 100
+    make_objective_only_variable_problem: 0,  # p2: v2 0 + 20 >= 6.25
+    make_multi_constraint_problem: 3,  # p2, p4, p5 (see test_metrics)
+    # p2: T_v2 0 + 200 >= 2.5/6 * 250, T_v3 100 + 200 >= 3/6 * 250
+    make_weighted_objectives_problem: 0,
+    make_weighted_problem: 0,  # p2: b 0 + 100 >= 1/4 * 250
+    make_weighted_problem_expanded: 0,
+    make_float_constant_problem: 0,  # all selected
+    make_non_pb_coef_problem: 0,  # = tiny
 }
 
 
@@ -178,11 +199,42 @@ def test_handcrafted_ejr_plus_strict_absolute_values():
         assert native_result == {"ejr_plus_strict": expected}, factory.__name__
 
 
+def test_handcrafted_ejr_plus_up_to_best_absolute_values():
+    assert set(EXPECTED_EJR_PLUS_UP_TO_BEST) == set(HANDCRAFTED_FACTORIES)
+    for factory, expected in EXPECTED_EJR_PLUS_UP_TO_BEST.items():
+        python_result, native_result = _unguarded(
+            Metric.EJR_PLUS_UP_TO_BEST,
+            Metric.EJR_PLUS_UP_TO_BEST_NATIVE,
+            factory(),
+        )
+        expected_result = {"ejr_plus_up_to_best": expected}
+        assert python_result == expected_result
+        assert native_result == expected_result, factory.__name__
+
+
 @pytest.mark.parametrize(("native", "python"), PAIRS, ids=PAIR_IDS)
 def test_parity_random(native, python):
     for seed in RANDOM_SEEDS:
         result = get_metrics([python, native], make_random_problem(seed))
         assert result[native] == result[python], f"seed {seed}"
+
+
+@pytest.mark.parametrize(("native", "python"), PAIRS, ids=PAIR_IDS)
+def test_parity_random_sparse(native, python):
+    for seed in RANDOM_SEEDS:
+        problem = make_random_sparse_problem(seed)
+        result = get_metrics([python, native], problem)
+        assert result[native] == result[python], f"seed {seed}"
+
+
+def test_random_sparse_generator_is_not_degenerate():
+    up_to_best = {
+        ejr_plus_up_to_best(make_random_sparse_problem(seed))[
+            "ejr_plus_up_to_best"
+        ]
+        for seed in RANDOM_SEEDS
+    }
+    assert len(up_to_best - {0}) >= 1 and len(up_to_best) >= 3
 
 
 def test_random_generator_is_not_degenerate():
@@ -198,6 +250,12 @@ def test_random_generator_is_not_degenerate():
         for seed in RANDOM_SEEDS
     }
     assert 0 in violations and len(violations) >= 3
+
+    up_to_best = {
+        ejr_plus_up_to_best(make_random_problem(seed))["ejr_plus_up_to_best"]
+        for seed in RANDOM_SEEDS
+    }
+    assert len(up_to_best - {0}) >= 1 and len(up_to_best) >= 3
 
 
 def test_random_generator_is_deterministic():
@@ -410,6 +468,8 @@ def test_ejr_plus_without_pb_constraint():
         get_metrics([Metric.EJR_PLUS], problem)
     with pytest.raises(ValueError, match="does not have"):
         get_metrics([Metric.EJR_PLUS_NATIVE], problem)
+    with pytest.raises(ValueError, match="does not have"):
+        get_metrics([Metric.EJR_PLUS_UP_TO_BEST_NATIVE], problem)
     # budget is only needed by ejr_plus: same handle serves exclusion ratio
     assert get_metrics([Metric.EXCLUSION_RATIO_NATIVE], problem) == {
         Metric.EXCLUSION_RATIO_NATIVE: {"exclusion_ratio": 0.0}
@@ -425,6 +485,65 @@ def test_ejr_plus_too_many_pb_constraints():
         get_metrics([Metric.EJR_PLUS], problem)
     with pytest.raises(ValueError, match="too many"):
         get_metrics([Metric.EJR_PLUS_NATIVE], problem)
+    with pytest.raises(ValueError, match="too many"):
+        get_metrics([Metric.EJR_PLUS_UP_TO_BEST_NATIVE], problem)
+
+
+def _up_to_best_native(problem: MultiObjectiveLpProblem) -> int:
+    instance = build_solved_instance(problem)
+    return ejr_plus_up_to_best_native(instance)["ejr_plus_up_to_best"]
+
+
+def test_ejr_plus_up_to_best_max_not_sum():
+    # mirrors test_metrics: v2 = {p1: 100, p2: 100} -> max 100 -> 1 (sum: 0)
+    problem = make_all_excluded_problem()
+    problem.objectives[1][_variable(problem, "p2")] = 100
+    assert _up_to_best_native(problem) == 1
+
+
+def test_ejr_plus_up_to_best_objective_only_var_counts_in_max():
+    # mirrors test_metrics: v2 = {p2: 1} -> 1; + unselected objective-only
+    # p4: 9 -> v2 0 + 9 >= 6.25 -> 0
+    problem = make_objective_only_variable_problem()
+    variables = {v.name: v for obj in problem.objectives for v in obj}
+    v2 = problem.objectives[1]
+    v2[variables["p2"]] = 1
+    assert _up_to_best_native(problem) == 1
+    v2[variables["p4"]] = 9
+    assert _up_to_best_native(problem) == 0
+
+
+def test_ejr_plus_up_to_best_selected_objective_only_var_not_in_max():
+    # v2 = {p2: 1, p3: 4}, p3 selected objective-only: 4 + max(1) = 5
+    #   < 6.25 -> 1 (p3 in the max would give 4 + 4 = 8 -> 0)
+    problem = make_objective_only_variable_problem()
+    variables = {v.name: v for obj in problem.objectives for v in obj}
+    v2 = problem.objectives[1]
+    v2[variables["p2"]] = 1
+    v2[variables["p3"]] = 4
+    assert _up_to_best_native(problem) == 1
+    assert ejr_plus_up_to_best(problem) == {"ejr_plus_up_to_best": 1}
+
+
+def test_ejr_plus_up_to_best_all_selected():
+    problem = make_tiny_problem()
+    _variable(problem, "p2").setInitialValue(1)
+    assert _up_to_best_native(problem) == 0
+
+
+def test_ejr_plus_up_to_best_skips_dummy():
+    problem = make_tiny_problem()
+    problem.fixObjective()
+    assert "__dummy" in {v.name for v in problem.variables()}
+    assert _up_to_best_native(problem) == 0
+
+
+def test_ejr_plus_up_to_best_weighted_equals_expanded():
+    assert (
+        _up_to_best_native(make_weighted_problem())
+        == _up_to_best_native(make_weighted_problem_expanded())
+        == ejr_plus_up_to_best(make_weighted_problem())["ejr_plus_up_to_best"]
+    )
 
 
 def test_variable_without_value_is_rejected():

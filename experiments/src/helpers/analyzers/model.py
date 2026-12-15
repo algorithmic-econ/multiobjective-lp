@@ -51,6 +51,7 @@ class AnalyzerResult(StrictModel):
     EXCLUSION_RATIO_NATIVE: dict[str, Any] | None = None
     EJR_PLUS_NATIVE: dict[str, Any] | None = None
     EJR_PLUS_STRICT_NATIVE: dict[str, Any] | None = None
+    EJR_PLUS_UP_TO_BEST_NATIVE: dict[str, Any] | None = None
 
 
 class AnalyzerFailure(StrictModel):

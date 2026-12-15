@@ -59,6 +59,10 @@ sat_v = `obj.value()` + `max([0.0, *coefs of vars not in _selected])`
 1. Separate binding fn `ejr_plus_up_to_best(instance)` (default) vs flag
    `ejr_plus(instance, up_to_one, up_to_best)`?
 
+## Decisions (session, 2026-12-15)
+1. Separate fn `metrics.ejr_plus_up_to_best(instance) -> int`; `ejr_plus`
+   signature untouched.
+
 ## Steps
 1. `git checkout feat/pabulib-metrics-base && git pull && git checkout -b feat/native-ejr-plus-up-to-best`; ask unresolved.
 2. C++: `is_selected`, `ejr_plus_failures` extraction, `ejr_plus_up_to_best`, binder, `.pyi`, README.
