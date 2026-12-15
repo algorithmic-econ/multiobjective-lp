@@ -136,7 +136,7 @@ Analyzer configuration file defines (see [example](sample-analysis-config.jsonc)
 * `metrics` - list of metrics (`Metric` values, see [analyzers README](../../analyzers/README.md#metrics)): `EXCLUSION_RATIO`, `SUM_OBJECTIVES`, `EJR_PLUS`, `CONSTRAINTS`, `INSTANCE_SIZE`, `TOTAL_COST`,
   `AVG_SATISFACTION`, `AVG_SCORE_SATISFACTION`, `AVG_CUMULATIVE_SATISFACTION`, `AVG_CUMULATIVE_SCORE_SATISFACTION`, `AVG_COST`, `BUDGET_EXHAUSTION`,
   `EJR_PLUS_STRICT`, `EJR_PLUS_UP_TO_BEST`, `EJR_PLUS_DEGREE`, `POWER_INEQUALITY`, `STRONG_EJR_PLUS`, `STRONG_EJR_PLUS_STRICT`, `COMPARATIVE_EJR_PLUS`,
-  native twins `EXCLUSION_RATIO_NATIVE`, `EJR_PLUS_NATIVE`, `EJR_PLUS_STRICT_NATIVE`, `EJR_PLUS_UP_TO_BEST_NATIVE`.
+  native twins `EXCLUSION_RATIO_NATIVE`, `EJR_PLUS_NATIVE`, `EJR_PLUS_STRICT_NATIVE`, `EJR_PLUS_UP_TO_BEST_NATIVE`, `EJR_PLUS_DEGREE_NATIVE`.
   The sample config skips `STRONG_EJR_PLUS*` (~2 min each) and `COMPARATIVE_EJR_PLUS` (~8 h) per krakow citywide problem.
 * `concurrency` - optional number of worker processes (default `3`).
 ```json
@@ -149,7 +149,7 @@ Analyzer configuration file defines (see [example](sample-analysis-config.jsonc)
     "AVG_CUMULATIVE_SCORE_SATISFACTION", "AVG_COST", "BUDGET_EXHAUSTION",
     "EJR_PLUS_STRICT", "EJR_PLUS_UP_TO_BEST", "EJR_PLUS_DEGREE", "POWER_INEQUALITY",
     "EXCLUSION_RATIO_NATIVE", "EJR_PLUS_NATIVE", "EJR_PLUS_STRICT_NATIVE",
-    "EJR_PLUS_UP_TO_BEST_NATIVE"
+    "EJR_PLUS_UP_TO_BEST_NATIVE", "EJR_PLUS_DEGREE_NATIVE"
   ]
 }
 ```

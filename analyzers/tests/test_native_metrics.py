@@ -17,6 +17,7 @@ from muoblpanalyzers import native_metrics
 from muoblpanalyzers.metric import Metric
 from muoblpanalyzers.metrics import (
     ejr_plus,
+    ejr_plus_degree,
     ejr_plus_up_to_best,
     exclusion_ratio,
     get_metric_strategy,
@@ -26,6 +27,7 @@ from muoblpanalyzers.native_metrics import (
     NATIVE_STRATEGIES,
     PYTHON_COUNTERPART,
     build_solved_instance,
+    ejr_plus_degree_native,
     ejr_plus_native,
     ejr_plus_strict_native,
     ejr_plus_up_to_best_native,
@@ -122,6 +124,25 @@ EXPECTED_EJR_PLUS_UP_TO_BEST = {
     make_non_pb_coef_problem: 0,  # = tiny
 }
 
+# ejr_plus_degree: min over unselected p, prefixes of its approvers (sat
+# asc) of (sat + cost_p) / ((k / n) * B); argmin from test_metrics.py::
+# test_ejr_plus_degree (weighted by hand). Written in python op order ->
+# exact == (e.g. all_excluded is 0.6000000000000001)
+EXPECTED_EJR_PLUS_DEGREE = {
+    make_tiny_problem: (100 + 200) / ((1 / 2) * 250),  # p2, v2 k=1
+    make_ejr_violation_problem: (0 + 10) / ((2 / 4) * 250),  # p2, v4 k=2
+    make_all_excluded_problem: (0 + 100) / ((2 / 3) * 250),  # p1, v2 k=2
+    make_none_excluded_problem: (30 + 30) / ((2 / 3) * 100),  # p3, v3 k=2
+    make_objective_only_variable_problem: (0 + 20) / ((1 / 4) * 25),  # p2
+    make_multi_constraint_problem: (0 + 20) / ((1 / 6) * 100),  # p2, v2 k=1
+    # p2: T_v2 k=2.5 (block end); T_v3 k=3: 300 / 125 = 2.4 larger
+    make_weighted_objectives_problem: (0 + 200) / ((2.5 / 6) * 250),
+    make_weighted_problem: (0 + 100) / ((1 / 4) * 250),  # p2, b k=1
+    make_weighted_problem_expanded: (0 + 100) / ((1 / 4) * 250),
+    make_float_constant_problem: None,  # all selected
+    make_non_pb_coef_problem: (100 + 200) / ((1 / 2) * 250),  # PB cost
+}
+
 
 def _select(
     problem: MultiObjectiveLpProblem, selected: list[str]
@@ -212,6 +233,17 @@ def test_handcrafted_ejr_plus_up_to_best_absolute_values():
         assert native_result == expected_result, factory.__name__
 
 
+def test_handcrafted_ejr_plus_degree_absolute_values():
+    assert set(EXPECTED_EJR_PLUS_DEGREE) == set(HANDCRAFTED_FACTORIES)
+    for factory, expected in EXPECTED_EJR_PLUS_DEGREE.items():
+        python_result, native_result = _unguarded(
+            Metric.EJR_PLUS_DEGREE, Metric.EJR_PLUS_DEGREE_NATIVE, factory()
+        )
+        expected_result = {"ejr_plus_degree": expected}
+        assert python_result == expected_result
+        assert native_result == expected_result, factory.__name__
+
+
 @pytest.mark.parametrize(("native", "python"), PAIRS, ids=PAIR_IDS)
 def test_parity_random(native, python):
     for seed in RANDOM_SEEDS:
@@ -236,6 +268,12 @@ def test_random_sparse_generator_is_not_degenerate():
     }
     assert len(up_to_best - {0}) >= 1 and len(up_to_best) >= 3
 
+    degrees = {
+        ejr_plus_degree(make_random_sparse_problem(seed))["ejr_plus_degree"]
+        for seed in RANDOM_SEEDS
+    }
+    assert None in degrees and len(degrees - {None}) >= 3
+
 
 def test_random_generator_is_not_degenerate():
     ratios = {
@@ -256,6 +294,12 @@ def test_random_generator_is_not_degenerate():
         for seed in RANDOM_SEEDS
     }
     assert len(up_to_best - {0}) >= 1 and len(up_to_best) >= 3
+
+    degrees = {
+        ejr_plus_degree(make_random_problem(seed))["ejr_plus_degree"]
+        for seed in RANDOM_SEEDS
+    }
+    assert None in degrees and len(degrees - {None}) >= 3
 
 
 def test_random_generator_is_deterministic():
@@ -470,6 +514,8 @@ def test_ejr_plus_without_pb_constraint():
         get_metrics([Metric.EJR_PLUS_NATIVE], problem)
     with pytest.raises(ValueError, match="does not have"):
         get_metrics([Metric.EJR_PLUS_UP_TO_BEST_NATIVE], problem)
+    with pytest.raises(ValueError, match="does not have"):
+        get_metrics([Metric.EJR_PLUS_DEGREE_NATIVE], problem)
     # budget is only needed by ejr_plus: same handle serves exclusion ratio
     assert get_metrics([Metric.EXCLUSION_RATIO_NATIVE], problem) == {
         Metric.EXCLUSION_RATIO_NATIVE: {"exclusion_ratio": 0.0}
@@ -487,6 +533,8 @@ def test_ejr_plus_too_many_pb_constraints():
         get_metrics([Metric.EJR_PLUS_NATIVE], problem)
     with pytest.raises(ValueError, match="too many"):
         get_metrics([Metric.EJR_PLUS_UP_TO_BEST_NATIVE], problem)
+    with pytest.raises(ValueError, match="too many"):
+        get_metrics([Metric.EJR_PLUS_DEGREE_NATIVE], problem)
 
 
 def _up_to_best_native(problem: MultiObjectiveLpProblem) -> int:
@@ -543,6 +591,84 @@ def test_ejr_plus_up_to_best_weighted_equals_expanded():
         _up_to_best_native(make_weighted_problem())
         == _up_to_best_native(make_weighted_problem_expanded())
         == ejr_plus_up_to_best(make_weighted_problem())["ejr_plus_up_to_best"]
+    )
+
+
+def _degree_native(problem: MultiObjectiveLpProblem) -> float | None:
+    instance = build_solved_instance(problem)
+    return ejr_plus_degree_native(instance)["ejr_plus_degree"]
+
+
+def test_ejr_plus_degree_min_over_all_prefixes():
+    # mirrors test_metrics: p2 v2 k=1 0.5 < v1 k=2 0.75 -> 0.5 (non-final
+    # prefix); + p3 ($20) approved by v2: 20 / 100 = 0.2 (later candidate)
+    p1, p2, p3 = (LpVariable(f"p{i}", cat="Binary") for i in (1, 2, 3))
+    for var, value in ((p1, 1), (p2, 0), (p3, 0)):
+        var.setInitialValue(value)
+    v1 = LpAffineExpression({p1: 100, p2: 50})
+    v2 = LpAffineExpression({p2: 50})
+    problem = MultiObjectiveLpProblem(
+        "prefix", objectives=[v1, v2], objectives_weights={}
+    )
+    problem += 100 * p1 + 50 * p2 <= 200, "pb_constraint"
+    assert _degree_native(problem) == 0.5
+    v2[p3] = 20
+    problem.constraints["pb_constraint"].expr[p3] = 20
+    assert _degree_native(problem) == 0.2
+
+
+def test_ejr_plus_degree_no_unselected_candidate():
+    problem = make_tiny_problem()
+    _variable(problem, "p2").setInitialValue(1)
+    assert _degree_native(problem) is None
+
+
+def test_ejr_plus_degree_no_approved_unselected_candidate():
+    # tiny w/o v2's approval of p2: p2 unselected, no approver
+    problem = make_tiny_problem()
+    del problem.objectives[1][_variable(problem, "p2")]
+    assert _degree_native(problem) is None
+    assert ejr_plus_degree(problem) == {"ejr_plus_degree": None}
+
+
+def test_ejr_plus_degree_zero_budget_raises():
+    problem = make_tiny_problem()
+    problem.constraints["pb_constraint"].constant = 0
+    for metric in (Metric.EJR_PLUS_DEGREE, Metric.EJR_PLUS_DEGREE_NATIVE):
+        with pytest.raises(ValueError, match="^PB constraint has budget 0$"):
+            get_metrics([metric], problem)
+
+
+def test_ejr_plus_degree_zero_cost():
+    # tiny w/ cost[p2] 0: (100 + 0) / 125 = 0.8
+    problem = make_tiny_problem()
+    problem.constraints["pb_constraint"].expr[_variable(problem, "p2")] = 0
+    assert _degree_native(problem) == 0.8
+
+
+def test_ejr_plus_degree_skips_dummy():
+    problem = make_tiny_problem()
+    problem.fixObjective()
+    assert "__dummy" in {v.name for v in problem.variables()}
+    assert _degree_native(problem) == 2.4
+
+
+def test_ejr_plus_degree_weight_counts_in_coalition():
+    # mirrors test_metrics: ejr_violation w/ v3 weight 2, v4 dropped: v3
+    # (sat 0) k=2: 10 / (2/4 * 250) = 0.08 (expanded k=1 0.16 larger)
+    problem = make_ejr_violation_problem()
+    v1, v2, v3, _ = problem.objectives
+    v3.name = "v3"
+    problem.set_objectives([v1, v2, v3])
+    problem.set_objectives_weights({"v3": 2})
+    assert _degree_native(problem) == 0.08
+
+
+def test_ejr_plus_degree_weighted_equals_expanded():
+    assert (
+        _degree_native(make_weighted_problem())
+        == _degree_native(make_weighted_problem_expanded())
+        == ejr_plus_degree(make_weighted_problem())["ejr_plus_degree"]
     )
 
 

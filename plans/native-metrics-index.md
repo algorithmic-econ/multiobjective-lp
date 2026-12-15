@@ -27,7 +27,7 @@ POWER_INEQUALITY (≤0.4 s python); threading.
 | NN | Native metric(s) | Plan | Branch | Depends on | Done |
 |---|---|---|---|---|---|
 | 01 | EJR_PLUS_UP_TO_BEST_NATIVE | [native-01-ejr-plus-up-to-best-plan.md](archive/native-01-ejr-plus-up-to-best-plan.md) | `feat/native-ejr-plus-up-to-best` | — | [x] |
-| 02 | EJR_PLUS_DEGREE_NATIVE | [native-02-ejr-plus-degree-plan.md](native-02-ejr-plus-degree-plan.md) | `feat/native-ejr-plus-degree` | 01 merged | [ ] |
+| 02 | EJR_PLUS_DEGREE_NATIVE | [native-02-ejr-plus-degree-plan.md](archive/native-02-ejr-plus-degree-plan.md) | `feat/native-ejr-plus-degree` | 01 merged | [x] |
 | 03 | STRONG_EJR_PLUS_NATIVE + STRONG_EJR_PLUS_STRICT_NATIVE | [native-03-strong-ejr-plus-plan.md](native-03-strong-ejr-plus-plan.md) | `feat/native-strong-ejr-plus` | 02 merged | [ ] |
 | 04 | COMPARATIVE_EJR_PLUS_NATIVE | [native-04-comparative-ejr-plus-plan.md](native-04-comparative-ejr-plus-plan.md) | `feat/native-comparative-ejr-plus` | 03 merged (reuses its helpers) | [ ] |
 
@@ -88,6 +88,7 @@ Version = next free at impl time (expected 0.0.28 → 0.0.31).
 ## Native sample refs
 Order krakow APPROVAL / COST / COST_ORDINAL / bronowice COST_ORDINAL.
 - EJR_PLUS_UP_TO_BEST_NATIVE 376 / 0 / 0 / 0 (01, == python)
+- EJR_PLUS_DEGREE_NATIVE 0.453472 / 1.73699 / 3.79334 / 2.92932 (02, == python exact)
 
 ## Notes for future sessions
 - 01: `is_selected` in `metrics.hpp`; `ejr_plus_failures(instance, budget,
@@ -98,3 +99,10 @@ Order krakow APPROVAL / COST / COST_ORDINAL / bronowice COST_ORDINAL.
   --no-deps ../bindings` (analyzers, experiments). Selection-sensitive
   bugs: `make_random_sparse_problem` parity (auto for every native) +
   targeted unit tests; e2e mini fixture too small to catch them.
+- 02: shared helpers in `metrics.hpp` (defs in `ejr_plus.cpp`):
+  `checked_budget`, `voter_values`, `Approver`, `sorted_approvers(instance,
+  sat)` (per problem candidate, sat asc, stable) → reuse in 03/04.
+  `std::optional<double>` → `float | None` via `pybind11/stl.h` (already
+  in binder). Non-dyadic expected floats: write as python-op-order
+  expressions. e2e fixture has no weighted voters (weight mutations only
+  unit-red).

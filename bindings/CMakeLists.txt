@@ -56,7 +56,8 @@ set_source_files_properties(src/phragmen.cpp PROPERTIES COMPILE_OPTIONS
 add_library(metrics STATIC
   src/metrics/solved_instance.cpp
   src/metrics/exclusion_ratio.cpp
-  src/metrics/ejr_plus.cpp)
+  src/metrics/ejr_plus.cpp
+  src/metrics/ejr_plus_degree.cpp)
 set_target_properties(metrics PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # no fused multiply-add: python rounds every * and +, parity is bit-exact
 target_compile_options(metrics PRIVATE

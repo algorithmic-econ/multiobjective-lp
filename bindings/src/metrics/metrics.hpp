@@ -1,5 +1,8 @@
 #pragma once
 
+#include <optional>
+#include <vector>
+
 #include "solved_instance.hpp"
 
 namespace metrics {
@@ -20,6 +23,27 @@ inline bool is_selected(const SolvedInstance& instance, CandidateId id) {
   return instance.candidate_values[id] == 1;
 }
 
+// --- shared EJR+ helpers (ejr_plus.cpp) ---
+
+// PB budget; throws std::invalid_argument(budget_error) if none/ambiguous
+double checked_budget(const SolvedInstance& instance);
+
+// voter_value of every voter, in voter order
+std::vector<double> voter_values(const SolvedInstance& instance);
+
+struct Approver {
+  double satisfaction;
+  double weight;
+};
+
+// approvers[c] for c < num_problem_candidates: voters with c in their
+// objective (key presence), ascending satisfaction, ties in voter order
+// (python stable sort)
+std::vector<std::vector<Approver>> sorted_approvers(
+    const SolvedInstance& instance, const std::vector<double>& satisfaction);
+
+// --- metrics ---
+
 // Fraction of voters whose objective value is exactly zero.
 // Pybind-free: safe to call with the GIL released.
 double exclusion_ratio(const SolvedInstance& instance);
@@ -36,5 +60,12 @@ size_t ejr_plus(const SolvedInstance& instance, bool up_to_one);
 // ejr_plus_violations_up_to_best).
 // Pybind-free: safe to call with the GIL released.
 size_t ejr_plus_up_to_best(const SolvedInstance& instance);
+
+// pabulib ejr_plus_degree: min over unselected problem candidates c and
+// every prefix of c's approvers (ascending satisfaction, k = sum of
+// weights) of (sat + cost_c) / ((k / n) * budget); nullopt if no
+// unselected candidate has an approver. Throws on budget 0.
+// Pybind-free: safe to call with the GIL released.
+std::optional<double> ejr_plus_degree(const SolvedInstance& instance);
 
 }  // namespace metrics

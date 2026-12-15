@@ -253,4 +253,11 @@ PYBIND11_MODULE(muoblpbindings, m) {
         return metrics::ejr_plus_up_to_best(inst);
       },
       py::arg("instance"));
+  metrics_module.def(
+      "ejr_plus_degree",
+      [](const metrics::SolvedInstance& inst) {
+        py::gil_scoped_release release;
+        return metrics::ejr_plus_degree(inst);
+      },
+      py::arg("instance"));
 }
