@@ -7,18 +7,23 @@
 
 namespace metrics {
 
-size_t ejr_plus(const SolvedInstance& instance, bool up_to_one) {
+namespace {
+
+double checked_budget(const SolvedInstance& instance) {
   if (!instance.total_budget.has_value()) {
     throw std::invalid_argument(instance.budget_error);
   }
-  const double budget = *instance.total_budget;
+  return *instance.total_budget;
+}
+
+// EJR+ failure count for given per-voter satisfaction (aligned with
+// instance.voters; mirrors python _ejr_plus_failures)
+size_t ejr_plus_failures(const SolvedInstance& instance, double budget,
+                         const std::vector<double>& satisfaction,
+                         bool up_to_one) {
   const size_t n = instance.voters.size();
   const double total_weight = instance.total_weight;
 
-  std::vector<double> satisfaction(n);
-  for (size_t i = 0; i < n; i++) {
-    satisfaction[i] = voter_value(instance, instance.voters[i]);
-  }
   std::vector<VoterId> order(n);
   std::iota(order.begin(), order.end(), 0);
   std::stable_sort(order.begin(), order.end(), [&](VoterId a, VoterId b) {
@@ -44,7 +49,7 @@ size_t ejr_plus(const SolvedInstance& instance, bool up_to_one) {
 
   size_t failures = 0;
   for (CandidateId c = 0; c < instance.num_problem_candidates; c++) {
-    if (instance.candidate_values[c] == 1 || approvers[c].empty()) {
+    if (is_selected(instance, c) || approvers[c].empty()) {
       continue;
     }
     double cost = 0;
@@ -69,6 +74,36 @@ size_t ejr_plus(const SolvedInstance& instance, bool up_to_one) {
     }
   }
   return failures;
+}
+
+}  // namespace
+
+size_t ejr_plus(const SolvedInstance& instance, bool up_to_one) {
+  const double budget = checked_budget(instance);
+  const size_t n = instance.voters.size();
+  std::vector<double> satisfaction(n);
+  for (size_t i = 0; i < n; i++) {
+    satisfaction[i] = voter_value(instance, instance.voters[i]);
+  }
+  return ejr_plus_failures(instance, budget, satisfaction, up_to_one);
+}
+
+size_t ejr_plus_up_to_best(const SolvedInstance& instance) {
+  const double budget = checked_budget(instance);
+  const size_t n = instance.voters.size();
+  std::vector<double> satisfaction(n);
+  for (size_t i = 0; i < n; i++) {
+    const SolvedInstance::Voter& voter = instance.voters[i];
+    // python max([0.0, *coefs]): first maximum wins, as std::max
+    double best = 0.0;
+    for (const SolvedInstance::Term& term : voter.terms) {
+      if (!is_selected(instance, term.candidate)) {
+        best = std::max(best, term.coef);
+      }
+    }
+    satisfaction[i] = voter_value(instance, voter) + best;
+  }
+  return ejr_plus_failures(instance, budget, satisfaction, false);
 }
 
 }  // namespace metrics

@@ -51,7 +51,7 @@ this shape implicitly (no compile-time link to core):
   last write wins over all constraints. PB budget = `abs(constant)` of the
   unique `<=` constraint over all `prob.variables()` (mirrors
   `validate_pb_constraint`); none/many → `ValueError` only from metrics that
-  need it (`ejr_plus`).
+  need it (`ejr_plus`, `ejr_plus_up_to_best`).
 - `prob.objectives_weights[objective.name]` = voter weight (multiplicity);
   unnamed objective / absent name → 1; non-finite or ≤ 0 → `ValueError`.
   Metrics count a weight-w voter as w identical voters.
@@ -98,6 +98,9 @@ this shape implicitly (no compile-time link to core):
 - `metrics.ejr_plus(instance, up_to_one=True)` — number of unelected
   candidates violating EJR+ (up to one), voters weighted; parity with
   python `ejr_plus`.
+- `metrics.ejr_plus_up_to_best(instance)` — strict EJR+ failures with
+  sat_v + max unselected coef (objective-only vars in the max); parity
+  with python `ejr_plus_up_to_best`.
 
 See `src/muoblpbindings/__init__.pyi` and `metrics.pyi` for signatures.
 

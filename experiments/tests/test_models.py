@@ -201,4 +201,4 @@ def test_sample_analyzer_config_validates():
     config = AnalyzerConfig.model_validate(
         read_from_json(SAMPLE_DIR / "sample-analysis-config.jsonc")
     )
-    assert len(config.metrics) == 18
+    assert len(config.metrics) == 19

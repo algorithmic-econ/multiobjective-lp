@@ -25,3 +25,11 @@ def ejr_plus(instance: SolvedInstance, up_to_one: bool = True) -> int:
     `up_to_one`), voters weighted. Raises ValueError without a unique PB
     constraint
     """
+
+def ejr_plus_up_to_best(instance: SolvedInstance) -> int:
+    """
+    Number of unelected candidates violating strict EJR+ when each voter's
+    satisfaction is raised by the max coefficient of an unselected candidate
+    in its objective (objective-only ones included). Voters weighted. Raises
+    ValueError without a unique PB constraint
+    """

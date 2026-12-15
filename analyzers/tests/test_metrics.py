@@ -1404,6 +1404,7 @@ def test_ejr_family_members():
         Metric.EJR_PLUS_STRICT,
         Metric.EJR_PLUS_STRICT_NATIVE,
         Metric.EJR_PLUS_UP_TO_BEST,
+        Metric.EJR_PLUS_UP_TO_BEST_NATIVE,
         Metric.EJR_PLUS_DEGREE,
         Metric.STRONG_EJR_PLUS,
         Metric.STRONG_EJR_PLUS_STRICT,
