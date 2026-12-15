@@ -55,6 +55,12 @@ candidate. Python ~7–14 s per citywide problem.
 ## Unresolved questions
 None expected (confirm at start).
 
+## Decisions (session, 2026-12-15)
+- D1 layout: `checked_budget` + sorted approvers build → shared internal
+  helpers in `metrics.hpp` (reused by 03/04); own `ejr_plus_degree.cpp`.
+- D2 pre-existing native divergences (varValue None → snapshot error;
+  invalid weight raised at snapshot build): keep, no change, no note.
+
 ## Steps
 1. `git checkout feat/pabulib-metrics-base && git pull && git checkout -b feat/native-ejr-plus-degree`; confirm no questions.
 2. C++ core + CMake + binder + `.pyi` + README.

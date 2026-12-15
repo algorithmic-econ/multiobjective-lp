@@ -33,3 +33,11 @@ def ejr_plus_up_to_best(instance: SolvedInstance) -> int:
     in its objective (objective-only ones included). Voters weighted. Raises
     ValueError without a unique PB constraint
     """
+
+def ejr_plus_degree(instance: SolvedInstance) -> float | None:
+    """
+    pabulib EJR+ degree: min over unselected candidates c and every prefix
+    of c's approvers (ascending satisfaction, k = summed weight) of
+    (sat + cost_c) / ((k / n) * budget); None if no unselected candidate is
+    approved. Raises ValueError without a unique PB constraint or on budget 0
+    """
