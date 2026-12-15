@@ -529,8 +529,8 @@ CI (test.yml) notes for T07/future:
 - TOPIC TO INVESTIGATE (needed long term): GE (lower-bound) constraints rejected in `PhragmenNative`, like all native solvers (D15). Python `FeasibilityChecker` = CBC MIP per candidate check; bindings have no MIP solver. Options: MIP/LP lib in bindings (HiGHS?), cheaper GE completion check (knapsack/cover bound), GIL callback to python checker (slow, kills speedup). Same gap blocks native Greedy / MES-Exponential.
 - `compute_local_cap` ignores solver `eps` (hardcoded 1e-6) in both impls — kept faithful.
 
-### From native-ge-investigation (plans/native-ge-feasibility-plan.md, 2026-11-29)
-- GE in native solvers: plan in `plans/native-ge-feasibility-plan.md` → IMPLEMENTED in native-ge-feasibility (below).
+### From native-ge-investigation (plans/archive/native-ge-feasibility-plan.md, 2026-11-29)
+- GE in native solvers: plan in `plans/archive/native-ge-feasibility-plan.md` → IMPLEMENTED in native-ge-feasibility (below).
 - ~~FUTURE TASK: Gurobi CI job~~ DROPPED (user, 2026-11-30): no long-term license key possible in CI; pip `gurobipy` license rejected from C API. Gurobi tests = local only: pytest marker `gurobi`, deselected by default (`addopts -m 'not gurobi'`), run `poetry install --with gurobi && poetry run pytest -m gurobi`.
 
 ### From native-ge-feasibility (bindings 0.0.24, 2026-11-29)

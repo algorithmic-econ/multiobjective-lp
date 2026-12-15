@@ -71,3 +71,36 @@ Suggested order: 00 (can run in background) → 02 → 03 → 04 → 05 → 01.
 - 00: T/N fixes change nothing on golden / waw-krk (0/216); only exact-tie twins + tiny small-int instances. `equal_shares_utils` shared by MES_UTILS/ADD1/CONSTRAINT. Native == pabutools sat = u·cost (→ 06). Details: `leftovers.md` "From cleanup-00/01".
 - 01: bindings 0.0.26 (not tagged); golden no regen; sample smoke EXACT (ADD1 APPROVAL rank 139/140 swap only).
 - 07: bindings 0.0.27 (not tagged); all MES = min ρ (sat = coef), MES-Exp pruning reset on top-up; exact-rational reference `solvers/tests/mes_reference.py`; golden no regen; sample refs updated (shared block). Details: `leftovers.md` "From cleanup-07".
+
+## Open after cleanup (2026-12-15)
+All 00–08 merged (#95–#101), base `548ec10`.
+
+Housekeeping (local):
+1. [x] (2026-12-15) 8 sub-session worktrees under `.claude/worktrees/` (+ their poetry
+   cache venvs, merged local branches) → `git worktree remove`, delete
+   branches, drop venvs.
+2. [x] (2026-12-15) `plans/native-ge-feasibility-plan.md` implemented
+   (bindings 0.0.24) → archived `plans/archive/`.
+3. "Notes for future sessions" above only has 00/01/02/07; 03–06, 08
+   details in `leftovers.md` (optional).
+4. Scratchpad (`/private/tmp/claude-501/s/084302970763/scratchpad/`) is
+   ephemeral; results summarised in archived plans + leftovers, scripts
+   not kept.
+
+Next (user decisions):
+- D13 release after base→main: bindings 0.0.27 (0.0.21–0.0.27 never
+  tagged) → solvers 0.0.16 → analyzers 0.0.2 → optional core 1.0.6.
+- D14 `wheels.yml` never run w/ HiGHS FetchContent → first tag = first
+  run (user tags first).
+- Native twins, esp. STRONG_EJR_PLUS (~2 min) and COMPARATIVE_EJR_PLUS
+  (~8 h per krakow citywide, python).
+
+Unowned findings:
+- Stored `independent-waw-krk*` MES + PHRAGMEN results stale (pre MES
+  fixes + min ρ); C12 = no rerun.
+- MES_CONSTRAINT never reaches feasibility w/ district LBs (old + new
+  rule; cost-scaling loop, cleanup-07).
+- CONSTRAINTS `invalid_count` 1 on krakow citywide rows = A3 (MES_ADD1
+  ignores per-district caps).
+- D18: Gurobi size-limit (10010) path untested; native Phragmen no
+  per-MIP time limit.
