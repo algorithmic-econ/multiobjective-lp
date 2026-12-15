@@ -267,4 +267,15 @@ PYBIND11_MODULE(muoblpbindings, m) {
         return metrics::strong_ejr_plus(inst, up_to_one);
       },
       py::arg("instance"), py::arg("up_to_one") = true);
+  metrics_module.def(
+      "comparative_ejr_plus",
+      [](const metrics::SolvedInstance& inst) {
+        metrics::ComparativeEjrPlus result;
+        {
+          py::gil_scoped_release release;
+          result = metrics::comparative_ejr_plus(inst);
+        }
+        return std::make_tuple(result.failures, result.below_share);
+      },
+      py::arg("instance"));
 }

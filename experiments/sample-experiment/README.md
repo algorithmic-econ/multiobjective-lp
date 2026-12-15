@@ -137,8 +137,8 @@ Analyzer configuration file defines (see [example](sample-analysis-config.jsonc)
   `AVG_SATISFACTION`, `AVG_SCORE_SATISFACTION`, `AVG_CUMULATIVE_SATISFACTION`, `AVG_CUMULATIVE_SCORE_SATISFACTION`, `AVG_COST`, `BUDGET_EXHAUSTION`,
   `EJR_PLUS_STRICT`, `EJR_PLUS_UP_TO_BEST`, `EJR_PLUS_DEGREE`, `POWER_INEQUALITY`, `STRONG_EJR_PLUS`, `STRONG_EJR_PLUS_STRICT`, `COMPARATIVE_EJR_PLUS`,
   native twins `EXCLUSION_RATIO_NATIVE`, `EJR_PLUS_NATIVE`, `EJR_PLUS_STRICT_NATIVE`, `EJR_PLUS_UP_TO_BEST_NATIVE`, `EJR_PLUS_DEGREE_NATIVE`,
-  `STRONG_EJR_PLUS_NATIVE`, `STRONG_EJR_PLUS_STRICT_NATIVE`.
-  The sample config skips python `STRONG_EJR_PLUS*` (~2 min each; native twins included) and `COMPARATIVE_EJR_PLUS` (~8 h) per krakow citywide problem.
+  `STRONG_EJR_PLUS_NATIVE`, `STRONG_EJR_PLUS_STRICT_NATIVE`, `COMPARATIVE_EJR_PLUS_NATIVE`.
+  The sample config skips python `STRONG_EJR_PLUS*` (~2 min each) and `COMPARATIVE_EJR_PLUS` (~8 h) per krakow citywide problem; native twins included (`COMPARATIVE_EJR_PLUS_NATIVE` ~1.5–2.5 min).
 * `concurrency` - optional number of worker processes (default `3`).
 ```json
 {
@@ -151,7 +151,8 @@ Analyzer configuration file defines (see [example](sample-analysis-config.jsonc)
     "EJR_PLUS_STRICT", "EJR_PLUS_UP_TO_BEST", "EJR_PLUS_DEGREE", "POWER_INEQUALITY",
     "EXCLUSION_RATIO_NATIVE", "EJR_PLUS_NATIVE", "EJR_PLUS_STRICT_NATIVE",
     "EJR_PLUS_UP_TO_BEST_NATIVE", "EJR_PLUS_DEGREE_NATIVE",
-    "STRONG_EJR_PLUS_NATIVE", "STRONG_EJR_PLUS_STRICT_NATIVE"
+    "STRONG_EJR_PLUS_NATIVE", "STRONG_EJR_PLUS_STRICT_NATIVE",
+    "COMPARATIVE_EJR_PLUS_NATIVE"
   ]
 }
 ```

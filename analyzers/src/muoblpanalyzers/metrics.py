@@ -26,6 +26,7 @@ EJR_FAMILY: frozenset[Metric] = frozenset({
     Metric.STRONG_EJR_PLUS_STRICT,
     Metric.STRONG_EJR_PLUS_STRICT_NATIVE,
     Metric.COMPARATIVE_EJR_PLUS,
+    Metric.COMPARATIVE_EJR_PLUS_NATIVE,
 })
 
 COST_UTILITY_WARNING = (
@@ -662,6 +663,9 @@ def _ejr_timestamp(
 
     price = prices()
     pays = [pay(i) for i in range(len(utilities))]
+    # set of 0..n-1 iterates ascending (hash(i) = i, removals keep slot
+    # order) -> `out` and max() tie-break in index order; the native twin
+    # scans ascending (out order = sat subtraction order: float-exact)
     active = set(range(len(utilities)))
     timestamp = math.inf
     while left[candidate]:

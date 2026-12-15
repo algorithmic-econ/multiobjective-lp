@@ -33,10 +33,7 @@ FilteredTerms filtered_terms(const SolvedInstance& instance,
   return result;
 }
 
-namespace {
-
-// python reports the first missing name in sorted order
-void throw_first_missing(std::vector<std::string>& missing,
+void throw_first_missing(const std::vector<std::string>& missing,
                          std::string_view prefix) {
   if (!missing.empty()) {
     throw std::invalid_argument(
@@ -44,8 +41,6 @@ void throw_first_missing(std::vector<std::string>& missing,
                     *std::min_element(missing.begin(), missing.end())));
   }
 }
-
-}  // namespace
 
 size_t strong_ejr_plus(const SolvedInstance& instance, bool up_to_one) {
   // python: _pb_costs (PB validation) before the cost checks

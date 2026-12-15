@@ -58,7 +58,8 @@ add_library(metrics STATIC
   src/metrics/exclusion_ratio.cpp
   src/metrics/ejr_plus.cpp
   src/metrics/ejr_plus_degree.cpp
-  src/metrics/strong_ejr_plus.cpp)
+  src/metrics/strong_ejr_plus.cpp
+  src/metrics/comparative_ejr_plus.cpp)
 set_target_properties(metrics PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # no fused multiply-add: python rounds every * and +, parity is bit-exact
 target_compile_options(metrics PRIVATE

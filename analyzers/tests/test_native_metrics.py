@@ -18,6 +18,7 @@ from pulp import LpAffineExpression, LpVariable, PulpSolverError
 from muoblpanalyzers import native_metrics
 from muoblpanalyzers.metric import Metric
 from muoblpanalyzers.metrics import (
+    comparative_ejr_plus,
     ejr_plus,
     ejr_plus_degree,
     ejr_plus_up_to_best,
@@ -31,6 +32,7 @@ from muoblpanalyzers.native_metrics import (
     NATIVE_STRATEGIES,
     PYTHON_COUNTERPART,
     build_solved_instance,
+    comparative_ejr_plus_native,
     ejr_plus_degree_native,
     ejr_plus_native,
     ejr_plus_strict_native,
@@ -49,6 +51,7 @@ from .fixtures.problem_factories import (
     make_non_pb_coef_problem,
     make_none_excluded_problem,
     make_objective_only_variable_problem,
+    make_party_list_problem,
     make_random_problem,
     make_random_sparse_problem,
     make_strong_ejr_problem,
@@ -178,6 +181,34 @@ EXPECTED_STRONG_EJR_PLUS = {
         Raises("Selected variable p3 has no PB cost"),
     )
     * 2,
+}
+
+# comparative_ejr_plus (failures, ts_below_share) of each handcrafted factory
+COMPARATIVE_KEYS = (
+    "comparative_ejr_plus",
+    "comparative_ejr_plus_ts_below_share",
+)
+EXPECTED_COMPARATIVE_EJR_PLUS = {
+    # ts p1 50 (v1, v2 pay 50); p2 ($200) v2 pays 50 + 200 -> 250 > 125
+    make_tiny_problem: (0, 0),
+    # ts p1 50; p2 ($10): v1, v2 50 out first, v3 5 -> ts 5 < 50, 5 < 62.5
+    make_ejr_violation_problem: (1, 1),
+    # see test_metrics.py::test_comparative_ejr_plus_no_selection
+    make_all_excluded_problem: (0, 1),
+    # ts p1 10, p2 15; p3: v3 30 out, v2 50 -> ts 30 < 33.3 only below
+    make_none_excluded_problem: (0, 1),
+    # ts p3 30, p1 100/11; p2: v2 pays 20 -> ts 20 < 30 (drop p3: fits);
+    #   p4 ts 400/13 ≈ 30.8, p5 100/3: no; share 100/6 below none
+    make_multi_constraint_problem: (1, 0),
+    make_weighted_objectives_problem: (0, 0),
+    # ts p1 100/3 (a); p2: b pays 100 -> ts 100 > 62.5
+    make_weighted_problem: (0, 0),
+    make_weighted_problem_expanded: (0, 0),
+    make_float_constant_problem: (0, 0),  # all selected
+    make_non_pb_coef_problem: (0, 0),  # = tiny
+    make_objective_only_variable_problem: Raises(
+        "Selected variable p3 has no PB cost"
+    ),
 }
 
 
@@ -318,6 +349,23 @@ def test_handcrafted_strong_ejr_plus_absolute_values(
         assert native_result == expected_result, factory.__name__
 
 
+def test_handcrafted_comparative_ejr_plus_absolute_values():
+    assert set(EXPECTED_COMPARATIVE_EJR_PLUS) == set(HANDCRAFTED_FACTORIES)
+    for factory, expected in EXPECTED_COMPARATIVE_EJR_PLUS.items():
+        python_result, native_result = _unguarded(
+            Metric.COMPARATIVE_EJR_PLUS,
+            Metric.COMPARATIVE_EJR_PLUS_NATIVE,
+            factory(),
+        )
+        expected_result = (
+            expected
+            if isinstance(expected, Raises)
+            else dict(zip(COMPARATIVE_KEYS, expected, strict=True))
+        )
+        assert python_result == expected_result
+        assert native_result == expected_result, factory.__name__
+
+
 @pytest.mark.parametrize(("native", "python"), PAIRS, ids=PAIR_IDS)
 def test_parity_random(native, python):
     for seed in RANDOM_SEEDS:
@@ -349,6 +397,7 @@ def test_random_sparse_generator_is_not_degenerate():
     assert None in degrees and len(degrees - {None}) >= 3
 
     _assert_strong_not_degenerate(make_random_sparse_problem)
+    _assert_comparative_not_degenerate(make_random_sparse_problem)
 
 
 def _assert_strong_not_degenerate(generator) -> None:
@@ -357,6 +406,13 @@ def _assert_strong_not_degenerate(generator) -> None:
         (strong_ejr_plus_strict, "strong_ejr_plus_strict"),
     ):
         values = {metric(generator(seed))[key] for seed in RANDOM_SEEDS}
+        assert len(values - {0}) >= 1 and len(values) >= 3, key
+
+
+def _assert_comparative_not_degenerate(generator) -> None:
+    results = [comparative_ejr_plus(generator(seed)) for seed in RANDOM_SEEDS]
+    for key in COMPARATIVE_KEYS:
+        values = {result[key] for result in results}
         assert len(values - {0}) >= 1 and len(values) >= 3, key
 
 
@@ -387,6 +443,7 @@ def test_random_generator_is_not_degenerate():
     assert None in degrees and len(degrees - {None}) >= 3
 
     _assert_strong_not_degenerate(make_random_problem)
+    _assert_comparative_not_degenerate(make_random_problem)
 
 
 def test_random_generator_is_deterministic():
@@ -606,6 +663,7 @@ def test_ejr_plus_without_pb_constraint():
     for native in (
         Metric.STRONG_EJR_PLUS_NATIVE,
         Metric.STRONG_EJR_PLUS_STRICT_NATIVE,
+        Metric.COMPARATIVE_EJR_PLUS_NATIVE,
     ):
         with pytest.raises(ValueError, match="does not have"):
             get_metrics([native], problem)
@@ -631,6 +689,7 @@ def test_ejr_plus_too_many_pb_constraints():
     for native in (
         Metric.STRONG_EJR_PLUS_NATIVE,
         Metric.STRONG_EJR_PLUS_STRICT_NATIVE,
+        Metric.COMPARATIVE_EJR_PLUS_NATIVE,
     ):
         with pytest.raises(ValueError, match="too many"):
             get_metrics([native], problem)
@@ -916,6 +975,135 @@ def test_strong_ejr_plus_weighted_equals_expanded(seed):
         _strong_native(weighted)
         == _strong_native(expanded)
         == _strong_python(weighted)
+    )
+
+
+def _comparative_native(problem: MultiObjectiveLpProblem) -> dict:
+    return comparative_ejr_plus_native(build_solved_instance(problem))
+
+
+@pytest.mark.parametrize("weighted", [False, True])
+@pytest.mark.parametrize(
+    ("outcome", "expected"),
+    [([2, 3, 5], (0, 0)), ([3, 1, 6], (93, 9))],
+)
+def test_comparative_ejr_plus_party_list(outcome, expected, weighted):
+    # mirrors test_metrics (worked out there)
+    problem = make_party_list_problem([20, 30, 50], 10, outcome, weighted)
+    assert _comparative_native(problem) == dict(
+        zip(COMPARATIVE_KEYS, expected, strict=True)
+    )
+
+
+@pytest.mark.parametrize("weighted", [False, True])
+def test_comparative_ejr_plus_party_list_444(weighted):
+    # mirrors test_metrics: 56; below = float tie ts .1 vs share .1 -> parity
+    problem = make_party_list_problem([20, 30, 50], 10, [4, 2, 4], weighted)
+    result = _comparative_native(problem)
+    assert result["comparative_ejr_plus"] == 56
+    assert result == comparative_ejr_plus(problem)
+
+
+def test_comparative_ejr_plus_without_approvers():
+    # mirrors test_metrics: sel p1 / unsel d w/o approver -> ts inf
+    problem = make_strong_ejr_problem(
+        [{"c": 1}], {"p1": 1, "c": 1, "d": 1}, {"p1"}, 1
+    )
+    assert _comparative_native(problem) == dict(
+        zip(COMPARATIVE_KEYS, (1, 0), strict=True)
+    )
+
+
+@pytest.mark.parametrize(
+    ("utilities", "expected"),
+    [({"x": 3, "y": 1}, 2), ({"x": 1, "y": 3}, 1)],
+)
+def test_comparative_ejr_plus_tie_by_name(utilities, expected):
+    # mirrors test_metrics: sel x, y ts tie (4) -> dropped by name
+    problem = make_strong_ejr_problem(
+        [utilities, {"c": 2}], {**utilities, "c": 2}, {"x", "y"}, 4
+    )
+    assert _comparative_native(problem)["comparative_ejr_plus"] == expected
+
+
+def test_comparative_ejr_plus_objective_only_selected_raises():
+    with pytest.raises(
+        ValueError, match="^Selected variable p3 has no PB cost$"
+    ):
+        _comparative_native(make_objective_only_variable_problem())
+
+
+def test_comparative_ejr_plus_empty_objectives():
+    # python divides B by 0 voters
+    problem = MultiObjectiveLpProblem("empty", objectives=[])
+    p1 = LpVariable("p1", cat="Binary")
+    p1.setInitialValue(0)
+    problem += 10 * p1 <= 20, "pb_constraint"
+    with pytest.raises(ZeroDivisionError):
+        get_metrics([Metric.COMPARATIVE_EJR_PLUS], problem)
+    with pytest.raises(ValueError, match="no objectives"):
+        get_metrics([Metric.COMPARATIVE_EJR_PLUS_NATIVE], problem)
+
+
+def test_comparative_ejr_plus_drop_rule_is_ge():
+    # found by random search vs a python `>` mutant: with `>` voters paying
+    # == ts drop a round later (same ts, other subtraction order) -> ts p1
+    # 1.9999999999999993 < ts p2 2.0 -> 2 (exact: 2.0, not <)
+    problem = make_strong_ejr_problem(
+        [
+            {"p0": 1, "p1": 2, "p3": 0.1},
+            {"p0": 0.1, "p1": 0.3, "p2": 3, "p3": 3},
+            {"p1": 0.7, "p3": 0.1},
+            {"p1": 3, "p2": 3},
+            {"p0": 1, "p2": 0.2, "p3": 3},
+        ],
+        {"p0": 5, "p1": 2, "p2": 4, "p3": 5},
+        {"p0", "p2"},
+        16,
+    )
+    expected = dict(zip(COMPARATIVE_KEYS, (1, 1), strict=True))
+    assert comparative_ejr_plus(problem) == expected
+    assert _comparative_native(problem) == expected
+
+
+def test_comparative_ejr_plus_max_tie_first_in_voter_order():
+    # found by random search vs a python mutant taking the last max: other
+    # voter drops first -> ts p1 1.9999999999999982 (exact
+    # 2.0000000000000013) flips p1 vs unselected p4's ts 2.0 -> 7
+    problem = make_strong_ejr_problem(
+        [
+            {"p1": 0.1, "p2": 0.7, "p3": 3},
+            {"p0": 0.3, "p1": 3, "p3": 1, "p4": 1, "p5": 0.7},
+            {"p0": 1, "p5": 2},
+            {"p0": 3, "p1": 0.3, "p2": 0.1, "p5": 0.7},
+        ],
+        {"p0": 3, "p1": 2, "p2": 2.4, "p3": 1, "p4": 0.4, "p5": 3},
+        {"p0", "p1", "p5"},
+        11.8,
+    )
+    expected = dict(zip(COMPARATIVE_KEYS, (8, 3), strict=True))
+    assert comparative_ejr_plus(problem) == expected
+    assert _comparative_native(problem) == expected
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_comparative_ejr_plus_weighted_equals_expanded(seed):
+    # mirrors test_metrics weight_is_multiplicity: weight 2w == 2w exact
+    # twins (equal pays -> max() tie path)
+    weighted = make_random_problem(seed)
+    weights = {name: 2 * w for name, w in weighted.objectives_weights.items()}
+    weighted.set_objectives_weights(weights)
+    expanded = make_random_problem(seed)
+    expanded.set_objectives([
+        LpAffineExpression(obj, name=f"{obj.name}_{k}")
+        for obj in expanded.objectives
+        for k in range(int(weights[cast(str, obj.name)]))
+    ])
+    expanded.set_objectives_weights({})
+    assert (
+        _comparative_native(weighted)
+        == _comparative_native(expanded)
+        == comparative_ejr_plus(weighted)
     )
 
 
