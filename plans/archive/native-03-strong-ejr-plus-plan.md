@@ -69,6 +69,24 @@ citywide), 113–155 s (krakow 2024 citywide) per metric.
 1. Python STRONG_EJR_PLUS(_STRICT) stay out of sample config (only
    natives in)? Default yes.
 
+## Decisions (session, 2026-12-15)
+- Q1: yes — only natives in sample config; python STRONG stays out.
+- Q2 (new): `make_objective_only_variable_problem` → python raises
+  `ValueError("Selected variable p3 has no PB cost")` → generic handcrafted
+  parity error-aware: python ValueError → native must raise ValueError w/
+  same message (`Raises` sentinel in `_unguarded`, EXPECTED dicts).
+- Empty objectives: python `ZeroDivisionError` (B / 0), native
+  `ValueError` (accepted type divergence, as exclusion_ratio).
+- Impl: check order = budget (python `_pb_costs` validates PB first) →
+  selected w/o cost → unselected w/o cost → no objectives (Design above
+  listed budget last: wrong).
+- Impl: python `sum()` of floats is Neumaier compensated (≥ 3.12) →
+  `pay` via `PythonSum` (`metrics.hpp`); found by splice test (naive
+  0.1+0.2+0.3 > 0.6 → native 0, python 1).
+- Helper `filtered_terms(instance, positive_only)` in `metrics.hpp`
+  (defs `strong_ejr_plus.cpp`): selected terms per voter (w/ pos) +
+  unselected-candidate terms per candidate; c spliced at its pos.
+
 ## Steps
 1. `git checkout feat/pabulib-metrics-base && git pull && git checkout -b feat/native-strong-ejr-plus`; ask unresolved.
 2. C++ helper (filtered terms) + core + CMake + binder + `.pyi` + README.

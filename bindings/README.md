@@ -53,7 +53,8 @@ this shape implicitly (no compile-time link to core):
   constraint over all `prob.variables()` (mirrors `validate_pb_constraint`);
   budget = its `abs(constant)`, per-var cost = its coef (other constraints
   ignored, as python `_pb_costs`); none/many → `ValueError` only from metrics that
-  need it (`ejr_plus`, `ejr_plus_up_to_best`, `ejr_plus_degree`).
+  need it (`ejr_plus`, `ejr_plus_up_to_best`, `ejr_plus_degree`,
+  `strong_ejr_plus`).
 - `prob.objectives_weights[objective.name]` = voter weight (multiplicity);
   unnamed objective / absent name → 1; non-finite or ≤ 0 → `ValueError`.
   Metrics count a weight-w voter as w identical voters.
@@ -107,6 +108,11 @@ this shape implicitly (no compile-time link to core):
   every approver prefix of `(sat + cost) / ((k / n) * B)`, `None` if no
   unselected approved candidate; budget 0 → `ValueError`; parity with
   python `ejr_plus_degree`.
+- `metrics.strong_ejr_plus(instance, up_to_one=True)` — pabulib strong EJR+
+  failures (W ∪ {c}, voters pay ∝ utility at prices capped by c's, drop
+  those paying > B / n, reprice); `up_to_one=False` leaves c's share out of
+  the pay; selected var w/o PB cost or no objectives → `ValueError`; parity
+  with python `strong_ejr_plus(_strict)`.
 
 See `src/muoblpbindings/__init__.pyi` and `metrics.pyi` for signatures.
 

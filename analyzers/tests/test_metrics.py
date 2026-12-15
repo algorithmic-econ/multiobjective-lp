@@ -1,5 +1,5 @@
 import warnings
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import cast
 
 import pytest
@@ -46,7 +46,9 @@ from .fixtures.problem_factories import (
     make_non_pb_coef_problem,
     make_none_excluded_problem,
     make_objective_only_variable_problem,
+    make_party_list_problem,
     make_random_problem,
+    make_strong_ejr_problem,
     make_tiny_problem,
     make_weighted_objectives_problem,
     make_weighted_problem,
@@ -686,37 +688,12 @@ def test_strong_ejr_plus(factory, expected, expected_strict):
     }
 
 
-def _strong_ejr_problem(
-    objectives: Sequence[Mapping[str, float]],
-    costs: Mapping[str, float],
-    selected: set[str],
-    budget: float,
-) -> MultiObjectiveLpProblem:
-    variables = {name: LpVariable(name, cat="Binary") for name in costs}
-    for name, var in variables.items():
-        var.setInitialValue(1 if name in selected else 0)
-    problem = MultiObjectiveLpProblem(
-        "strong",
-        objectives=[
-            LpAffineExpression({variables[x]: u for x, u in obj.items()})
-            for obj in objectives
-        ],
-        objectives_weights={},
-    )
-    problem += (
-        LpAffineExpression({variables[x]: c for x, c in costs.items()})
-        <= budget,
-        "pb_constraint",
-    )
-    return problem
-
-
 def test_strong_ejr_plus_stronger_than_ejr_plus():
     # p1 sel ($90, v1-v4 util 90), c unsel ($4, v1, v2 util 4); B 100, n 4
     #   EJR+: v1, v2 sat 90 >= 2/4*100 (- 4) -> 0 failures (both)
     #   strong: thr 25, price c 4/8 0.5, p1 min(90/360, 0.5) 0.25
     #     v1, v2 22.5 + 2 (up) / 22.5; v3, v4 22.5 -> nobody out -> fail
-    problem = _strong_ejr_problem(
+    problem = make_strong_ejr_problem(
         [{"p1": 90, "c": 4}] * 2 + [{"p1": 90}] * 2,
         {"p1": 90, "c": 4},
         {"p1"},
@@ -736,11 +713,11 @@ def test_strong_ejr_plus_removal_cascades():
     # w/o v3's p2: round 1 nobody out -> fail -> 1
     objectives = [{"p1": 66, "c": 6}] * 2 + [{"p1": 66, "p2": 30}]
     costs = {"p1": 66, "p2": 30, "c": 6}
-    problem = _strong_ejr_problem(objectives, costs, {"p1", "p2"}, 96)
+    problem = make_strong_ejr_problem(objectives, costs, {"p1", "p2"}, 96)
     assert strong_ejr_plus_strict(problem) == {"strong_ejr_plus_strict": 0}
     assert strong_ejr_plus(problem) == {"strong_ejr_plus": 0}
     objectives[2] = {"p1": 66}
-    problem = _strong_ejr_problem(objectives, costs, {"p1", "p2"}, 96)
+    problem = make_strong_ejr_problem(objectives, costs, {"p1", "p2"}, 96)
     assert strong_ejr_plus_strict(problem) == {"strong_ejr_plus_strict": 1}
 
 
@@ -750,7 +727,7 @@ def test_strong_ejr_plus_zero_utility_no_div_by_zero():
     #   round 1: v3 33 -> out -> p1 sat 0
     #   round 2: v1's p1 term (u 0) skipped (pabulib: 0 * 66/0 ->
     #   ZeroDivisionError); v1, v2 3 (up) -> nobody out -> fail
-    problem = _strong_ejr_problem(
+    problem = make_strong_ejr_problem(
         [{"p1": 0, "c": 6}, {"c": 6}, {"p1": 66}],
         {"p1": 66, "c": 6},
         {"p1"},
@@ -890,42 +867,6 @@ def test_comparative_ejr_plus_weight_is_multiplicity(seed):
     assert comparative_ejr_plus(weighted) == comparative_ejr_plus(expanded)
 
 
-def _party_list_problem(
-    parties: Sequence[int],
-    k: int,
-    outcome: Sequence[int],
-    weighted: bool = False,
-) -> MultiObjectiveLpProblem:
-    # pabulib comparative_ejr_plus_violations_test: k projects ($1) per
-    # party, B k; party j voters approve (u 1) only party j's projects;
-    # first outcome[j] of them selected. weighted: 1 voter / party, w = size
-    projects = [
-        [LpVariable(f"p{j}_{i}", cat="Binary") for i in range(k)]
-        for j in range(len(parties))
-    ]
-    for party, chosen in zip(projects, outcome, strict=True):
-        for i, var in enumerate(party):
-            var.setInitialValue(1 if i < chosen else 0)
-    objectives = []
-    weights = {}
-    for j, (size, party) in enumerate(zip(parties, projects, strict=True)):
-        for i in range(1 if weighted else size):
-            name = f"party{j}" if weighted else f"v{j}_{i}"
-            objectives.append(
-                LpAffineExpression(dict.fromkeys(party, 1), name=name)
-            )
-            weights[name] = size if weighted else 1
-    problem = MultiObjectiveLpProblem(
-        "party_list", objectives=objectives, objectives_weights=weights
-    )
-    problem += (
-        LpAffineExpression({var: 1 for party in projects for var in party})
-        <= k,
-        "pb_constraint",
-    )
-    return problem
-
-
 # parties A 20, B 30, C 50 voters; k = B = 10; n 100, share 0.1
 @pytest.mark.parametrize("weighted", [False, True])
 @pytest.mark.parametrize(
@@ -947,7 +888,7 @@ def _party_list_problem(
 def test_comparative_ejr_plus_party_list(
     outcome, expected, expected_below, weighted
 ):
-    problem = _party_list_problem([20, 30, 50], 10, outcome, weighted)
+    problem = make_party_list_problem([20, 30, 50], 10, outcome, weighted)
     assert comparative_ejr_plus(problem) == {
         "comparative_ejr_plus": expected,
         "comparative_ejr_plus_ts_below_share": expected_below,
@@ -962,7 +903,7 @@ def test_comparative_ejr_plus_party_list_444(weighted):
     #   5/50 = .1 (A, B .08, .04)
     # order A x4, C x4, B x2: unsel B, C .1 < A .2 only, fit -> (8 + 6) * 4
     # = 56. below: ts .1 vs share .1 -> float tie, not asserted
-    problem = _party_list_problem([20, 30, 50], 10, [4, 2, 4], weighted)
+    problem = make_party_list_problem([20, 30, 50], 10, [4, 2, 4], weighted)
     assert comparative_ejr_plus(problem)["comparative_ejr_plus"] == 56
 
 
@@ -980,7 +921,7 @@ def test_comparative_ejr_plus_without_approvers():
     # sel p1 ($1) no approver -> ts inf; c ($1, v1 u 1): p1 dropped,
     #   v1 pays 1 -> ts 1; d ($1) no approver -> ts inf (never counted)
     # B 1, n 1: c: drop p1 -> 0 + 1 <= 1, 1 < inf -> 1; below: 1 < 1 no
-    problem = _strong_ejr_problem(
+    problem = make_strong_ejr_problem(
         [{"c": 1}], {"p1": 1, "c": 1, "d": 1}, {"p1"}, 1
     )
     assert comparative_ejr_plus(problem) == {
@@ -1001,7 +942,7 @@ def test_comparative_ejr_plus_without_approvers():
     ],
 )
 def test_comparative_ejr_plus_tie_by_name(utilities, expected):
-    problem = _strong_ejr_problem(
+    problem = make_strong_ejr_problem(
         [utilities, {"c": 2}], {**utilities, "c": 2}, {"x", "y"}, 4
     )
     assert comparative_ejr_plus(problem)["comparative_ejr_plus"] == expected
@@ -1408,7 +1349,9 @@ def test_ejr_family_members():
         Metric.EJR_PLUS_DEGREE,
         Metric.EJR_PLUS_DEGREE_NATIVE,
         Metric.STRONG_EJR_PLUS,
+        Metric.STRONG_EJR_PLUS_NATIVE,
         Metric.STRONG_EJR_PLUS_STRICT,
+        Metric.STRONG_EJR_PLUS_STRICT_NATIVE,
         Metric.COMPARATIVE_EJR_PLUS,
     } == EJR_FAMILY
 
@@ -1439,7 +1382,7 @@ def test_cost_utility_warns_once_for_ejr_family(metric):
     ],
 )
 def test_cost_scaled_utilities_warn(objectives):
-    problem = _strong_ejr_problem(
+    problem = make_strong_ejr_problem(
         objectives, {"p1": 100, "p2": 200}, set(), 250
     )
     with pytest.warns(RuntimeWarning, match=COST_WARNING) as record:
@@ -1464,7 +1407,7 @@ def test_cost_scaled_utilities_warn(objectives):
     ],
 )
 def test_non_cost_utilities_do_not_warn(objectives, costs):
-    problem = _strong_ejr_problem(objectives, costs, set(), 250)
+    problem = make_strong_ejr_problem(objectives, costs, set(), 250)
     _no_warnings([Metric.EJR_PLUS], problem)
 
 

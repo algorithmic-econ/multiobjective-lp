@@ -44,7 +44,7 @@ url = "../core"
 
 [[package]]
 name = "muoblpbindings"
-version = "0.0.29"
+version = "0.0.30"
 description = ""
 optional = false
 python-versions = ">=3.13"
@@ -243,4 +243,4 @@ native = ["muoblpbindings"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.13"
-content-hash = "f3e87b5d0402e793b38018a90e27bfdc10296a4d7b92b7e54ab8219c2e6e70db"
+content-hash = "a4aa9dd88595df2033523393e39d2f6a606edf393c9a46db099a50457a44230d"

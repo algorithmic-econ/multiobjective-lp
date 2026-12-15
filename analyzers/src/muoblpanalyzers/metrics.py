@@ -22,7 +22,9 @@ EJR_FAMILY: frozenset[Metric] = frozenset({
     Metric.EJR_PLUS_DEGREE,
     Metric.EJR_PLUS_DEGREE_NATIVE,
     Metric.STRONG_EJR_PLUS,
+    Metric.STRONG_EJR_PLUS_NATIVE,
     Metric.STRONG_EJR_PLUS_STRICT,
+    Metric.STRONG_EJR_PLUS_STRICT_NATIVE,
     Metric.COMPARATIVE_EJR_PLUS,
 })
 

@@ -260,4 +260,11 @@ PYBIND11_MODULE(muoblpbindings, m) {
         return metrics::ejr_plus_degree(inst);
       },
       py::arg("instance"));
+  metrics_module.def(
+      "strong_ejr_plus",
+      [](const metrics::SolvedInstance& inst, bool up_to_one) {
+        py::gil_scoped_release release;
+        return metrics::strong_ejr_plus(inst, up_to_one);
+      },
+      py::arg("instance"), py::arg("up_to_one") = true);
 }

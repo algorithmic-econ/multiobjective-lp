@@ -1,8 +1,9 @@
 {
   "analyzer_result_path": "results/sample-analysis/",
   "experiment_results_base_path": "results/sample-experiment/",
-  // STRONG_EJR_PLUS(_STRICT) (~2 min each) and COMPARATIVE_EJR_PLUS (~8 h)
-  // per krakow citywide problem left out to keep the smoke fast
+  // python STRONG_EJR_PLUS(_STRICT) (~2 min each; native twins in) and
+  // COMPARATIVE_EJR_PLUS (~8 h) per krakow citywide problem left out to
+  // keep the smoke fast
   "metrics": [
     "EXCLUSION_RATIO",
     "SUM_OBJECTIVES",
@@ -23,6 +24,8 @@
     "EJR_PLUS_NATIVE",
     "EJR_PLUS_STRICT_NATIVE",
     "EJR_PLUS_UP_TO_BEST_NATIVE",
-    "EJR_PLUS_DEGREE_NATIVE"
+    "EJR_PLUS_DEGREE_NATIVE",
+    "STRONG_EJR_PLUS_NATIVE",
+    "STRONG_EJR_PLUS_STRICT_NATIVE"
   ]
 }
