@@ -94,7 +94,6 @@ size_t ejr_plus_up_to_best(const SolvedInstance& instance) {
   std::vector<double> satisfaction(n);
   for (size_t i = 0; i < n; i++) {
     const SolvedInstance::Voter& voter = instance.voters[i];
-    // python max([0.0, *coefs]): first maximum wins, as std::max
     double best = 0.0;
     for (const SolvedInstance::Term& term : voter.terms) {
       if (!is_selected(instance, term.candidate)) {

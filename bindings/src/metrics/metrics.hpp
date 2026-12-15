@@ -15,8 +15,7 @@ inline double voter_value(const SolvedInstance& instance,
   return s;
 }
 
-// Candidate is selected iff its value is exactly 1 (= python `_selected`);
-// valid for every id, objective-only ones included
+// = python `_selected`
 inline bool is_selected(const SolvedInstance& instance, CandidateId id) {
   return instance.candidate_values[id] == 1;
 }

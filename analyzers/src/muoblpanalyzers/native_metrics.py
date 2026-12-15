@@ -48,7 +48,6 @@ def ejr_plus_strict_native(instance: "SolvedInstance") -> dict:
 def ejr_plus_up_to_best_native(instance: "SolvedInstance") -> dict:
     from muoblpbindings.metrics import ejr_plus_up_to_best
 
-    # same key as the python EJR_PLUS_UP_TO_BEST metric
     return {"ejr_plus_up_to_best": ejr_plus_up_to_best(instance)}
 
 

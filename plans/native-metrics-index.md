@@ -35,6 +35,9 @@ Serial: every PR bumps bindings → parallel PRs clash on version + locks.
 Version = next free at impl time (expected 0.0.28 → 0.0.31).
 
 ## Shared recipe (every plan)
+- Comments: no restating ones (e.g. `# native (C++ bindings) twin of X`
+  on enum members, `# same key as python X`); only non-obvious why
+  (parity quirks, hand-computed expected values).
 - C++: pybind-free core `bindings/src/metrics/<x>.cpp`, decl + doc in
   `metrics.hpp`, file in `CMakeLists.txt` `metrics` lib; binder lambda w/
   `py::gil_scoped_release` (`binder.cpp`, metrics submodule);
