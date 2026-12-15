@@ -7,6 +7,8 @@ are bit-identical.
 """
 
 import sys
+from dataclasses import dataclass
+from typing import cast
 
 import pytest
 from muoblp.model.multi_objective_lp import MultiObjectiveLpProblem
@@ -22,6 +24,8 @@ from muoblpanalyzers.metrics import (
     exclusion_ratio,
     get_metric_strategy,
     get_metrics,
+    strong_ejr_plus,
+    strong_ejr_plus_strict,
 )
 from muoblpanalyzers.native_metrics import (
     NATIVE_STRATEGIES,
@@ -32,6 +36,8 @@ from muoblpanalyzers.native_metrics import (
     ejr_plus_strict_native,
     ejr_plus_up_to_best_native,
     exclusion_ratio_native,
+    strong_ejr_plus_native,
+    strong_ejr_plus_strict_native,
 )
 
 from .fixtures.problem_factories import (
@@ -45,11 +51,20 @@ from .fixtures.problem_factories import (
     make_objective_only_variable_problem,
     make_random_problem,
     make_random_sparse_problem,
+    make_strong_ejr_problem,
     make_tiny_problem,
     make_weighted_objectives_problem,
     make_weighted_problem,
     make_weighted_problem_expanded,
 )
+
+
+@dataclass(frozen=True)
+class Raises:
+    """Outcome of a metric raising ValueError(message)."""
+
+    message: str
+
 
 PAIRS = list(PYTHON_COUNTERPART.items())
 PAIR_IDS = [native.value for native, _ in PAIRS]
@@ -143,6 +158,28 @@ EXPECTED_EJR_PLUS_DEGREE = {
     make_non_pb_coef_problem: (100 + 200) / ((1 / 2) * 250),  # PB cost
 }
 
+# strong_ejr_plus (up_to_one, strict) of each handcrafted factory; first 8
+# from test_metrics.py::test_strong_ejr_plus (worked out there)
+EXPECTED_STRONG_EJR_PLUS = {
+    make_tiny_problem: (0, 1),
+    make_ejr_violation_problem: (1, 1),
+    make_all_excluded_problem: (1, 2),
+    make_none_excluded_problem: (1, 1),
+    make_multi_constraint_problem: (0, 3),
+    make_weighted_objectives_problem: (0, 1),
+    make_non_pb_coef_problem: (0, 1),
+    make_float_constant_problem: (0, 0),  # all selected
+    # thr 250/4; p2: sat p1 3 * 100, p2 100 -> price p2 1, p1 1/3: a pays
+    #   33.3; b 100 (up) > 62.5 -> out -> ok; strict b 0 -> fail
+    make_weighted_problem: (0, 1),
+    make_weighted_problem_expanded: (0, 1),
+    # selected objective-only p3 has no PB cost
+    make_objective_only_variable_problem: (
+        Raises("Selected variable p3 has no PB cost"),
+    )
+    * 2,
+}
+
 
 def _select(
     problem: MultiObjectiveLpProblem, selected: list[str]
@@ -167,14 +204,22 @@ def _variable(problem: MultiObjectiveLpProblem, name: str) -> LpVariable:
     return next(v for v in problem.variables() if v.name == name)
 
 
+def _outcome(metric, arg) -> dict | Raises:
+    try:
+        return metric(arg)
+    except ValueError as error:
+        return Raises(str(error))
+
+
 def _unguarded(
     python: Metric, native: Metric, problem: MultiObjectiveLpProblem
-) -> tuple[dict, dict]:
+) -> tuple[dict | Raises, dict | Raises]:
     # direct strategy calls bypass get_metrics' input guards: handcrafted
-    # factories include make_float_constant_problem (negative coefs)
+    # factories include make_float_constant_problem (negative coefs).
+    # ValueError -> Raises: parity covers message text too
     return (
-        get_metric_strategy(python)(problem),
-        NATIVE_STRATEGIES[native](build_solved_instance(problem)),
+        _outcome(get_metric_strategy(python), problem),
+        _outcome(NATIVE_STRATEGIES[native], build_solved_instance(problem)),
     )
 
 
@@ -244,6 +289,35 @@ def test_handcrafted_ejr_plus_degree_absolute_values():
         assert native_result == expected_result, factory.__name__
 
 
+@pytest.mark.parametrize(
+    ("native", "python", "key", "index"),
+    [
+        (
+            Metric.STRONG_EJR_PLUS_NATIVE,
+            Metric.STRONG_EJR_PLUS,
+            "strong_ejr_plus",
+            0,
+        ),
+        (
+            Metric.STRONG_EJR_PLUS_STRICT_NATIVE,
+            Metric.STRONG_EJR_PLUS_STRICT,
+            "strong_ejr_plus_strict",
+            1,
+        ),
+    ],
+)
+def test_handcrafted_strong_ejr_plus_absolute_values(
+    native, python, key, index
+):
+    assert set(EXPECTED_STRONG_EJR_PLUS) == set(HANDCRAFTED_FACTORIES)
+    for factory, expected in EXPECTED_STRONG_EJR_PLUS.items():
+        python_result, native_result = _unguarded(python, native, factory())
+        value = expected[index]
+        expected_result = value if isinstance(value, Raises) else {key: value}
+        assert python_result == expected_result
+        assert native_result == expected_result, factory.__name__
+
+
 @pytest.mark.parametrize(("native", "python"), PAIRS, ids=PAIR_IDS)
 def test_parity_random(native, python):
     for seed in RANDOM_SEEDS:
@@ -274,6 +348,17 @@ def test_random_sparse_generator_is_not_degenerate():
     }
     assert None in degrees and len(degrees - {None}) >= 3
 
+    _assert_strong_not_degenerate(make_random_sparse_problem)
+
+
+def _assert_strong_not_degenerate(generator) -> None:
+    for metric, key in (
+        (strong_ejr_plus, "strong_ejr_plus"),
+        (strong_ejr_plus_strict, "strong_ejr_plus_strict"),
+    ):
+        values = {metric(generator(seed))[key] for seed in RANDOM_SEEDS}
+        assert len(values - {0}) >= 1 and len(values) >= 3, key
+
 
 def test_random_generator_is_not_degenerate():
     ratios = {
@@ -300,6 +385,8 @@ def test_random_generator_is_not_degenerate():
         for seed in RANDOM_SEEDS
     }
     assert None in degrees and len(degrees - {None}) >= 3
+
+    _assert_strong_not_degenerate(make_random_problem)
 
 
 def test_random_generator_is_deterministic():
@@ -516,6 +603,12 @@ def test_ejr_plus_without_pb_constraint():
         get_metrics([Metric.EJR_PLUS_UP_TO_BEST_NATIVE], problem)
     with pytest.raises(ValueError, match="does not have"):
         get_metrics([Metric.EJR_PLUS_DEGREE_NATIVE], problem)
+    for native in (
+        Metric.STRONG_EJR_PLUS_NATIVE,
+        Metric.STRONG_EJR_PLUS_STRICT_NATIVE,
+    ):
+        with pytest.raises(ValueError, match="does not have"):
+            get_metrics([native], problem)
     # budget is only needed by ejr_plus: same handle serves exclusion ratio
     assert get_metrics([Metric.EXCLUSION_RATIO_NATIVE], problem) == {
         Metric.EXCLUSION_RATIO_NATIVE: {"exclusion_ratio": 0.0}
@@ -535,6 +628,12 @@ def test_ejr_plus_too_many_pb_constraints():
         get_metrics([Metric.EJR_PLUS_UP_TO_BEST_NATIVE], problem)
     with pytest.raises(ValueError, match="too many"):
         get_metrics([Metric.EJR_PLUS_DEGREE_NATIVE], problem)
+    for native in (
+        Metric.STRONG_EJR_PLUS_NATIVE,
+        Metric.STRONG_EJR_PLUS_STRICT_NATIVE,
+    ):
+        with pytest.raises(ValueError, match="too many"):
+            get_metrics([native], problem)
 
 
 def _up_to_best_native(problem: MultiObjectiveLpProblem) -> int:
@@ -669,6 +768,154 @@ def test_ejr_plus_degree_weighted_equals_expanded():
         _degree_native(make_weighted_problem())
         == _degree_native(make_weighted_problem_expanded())
         == ejr_plus_degree(make_weighted_problem())["ejr_plus_degree"]
+    )
+
+
+def _strong_native(problem: MultiObjectiveLpProblem) -> tuple[int, int]:
+    instance = build_solved_instance(problem)
+    return (
+        strong_ejr_plus_native(instance)["strong_ejr_plus"],
+        strong_ejr_plus_strict_native(instance)["strong_ejr_plus_strict"],
+    )
+
+
+def _strong_python(problem: MultiObjectiveLpProblem) -> tuple[int, int]:
+    return (
+        strong_ejr_plus(problem)["strong_ejr_plus"],
+        strong_ejr_plus_strict(problem)["strong_ejr_plus_strict"],
+    )
+
+
+def test_strong_ejr_plus_stronger_than_ejr_plus():
+    # mirrors test_metrics: EJR+ 0, strong 1 / 1
+    problem = make_strong_ejr_problem(
+        [{"p1": 90, "c": 4}] * 2 + [{"p1": 90}] * 2,
+        {"p1": 90, "c": 4},
+        {"p1"},
+        100,
+    )
+    assert _strong_native(problem) == (1, 1)
+
+
+def test_strong_ejr_plus_removal_cascades():
+    # mirrors test_metrics: v3 out, round 2 v1, v2 out -> 0; w/o v3's p2
+    # nobody out in round 1 -> strict 1
+    objectives = [{"p1": 66, "c": 6}] * 2 + [{"p1": 66, "p2": 30}]
+    costs = {"p1": 66, "p2": 30, "c": 6}
+    problem = make_strong_ejr_problem(objectives, costs, {"p1", "p2"}, 96)
+    assert _strong_native(problem) == (0, 0)
+    objectives[2] = {"p1": 66}
+    problem = make_strong_ejr_problem(objectives, costs, {"p1", "p2"}, 96)
+    assert _strong_native(problem)[1] == 1
+
+
+def test_strong_ejr_plus_zero_utility_no_div_by_zero():
+    # mirrors test_metrics: v1's p1 term (u 0) skipped after p1 sat -> 0
+    problem = make_strong_ejr_problem(
+        [{"p1": 0, "c": 6}, {"c": 6}, {"p1": 66}],
+        {"p1": 66, "c": 6},
+        {"p1"},
+        96,
+    )
+    assert _strong_native(problem) == (1, 1)
+
+
+def test_strong_ejr_plus_pay_is_compensated_sum():
+    # pay = python sum() (Neumaier since 3.12): 0.1 + 0.2 (c) + 0.3 is 0.6
+    # == thr -> nobody out -> fail; left-to-right `+` gives
+    # 0.6000000000000001 > 0.6 -> v out -> ok (0)
+    problem = make_strong_ejr_problem(
+        [{"p1": 1, "c": 0.5, "p2": 1}],
+        {"p1": 0.1, "p2": 0.3, "c": 0.2},
+        {"p1", "p2"},
+        0.6,
+    )
+    assert _strong_python(problem) == _strong_native(problem) == (1, 1)
+
+
+def test_strong_ejr_plus_candidate_share_at_objective_position():
+    # u 1, prices = costs (c's highest): pay = sum(costs in objective
+    # order). c first: 3.5066972806399572e16 > thr -> out -> ok (0); c
+    # summed last would give thr itself -> fail (1)
+    costs = {
+        "c": 2.630022960479967e16,
+        "p1": 6.7,
+        "p2": 8766743201599891.0,
+        "p3": 0.3,
+    }
+    problem = make_strong_ejr_problem(
+        [dict.fromkeys(costs, 1)],
+        costs,
+        {"p1", "p2", "p3"},
+        3.506697280639957e16,
+    )
+    assert next(iter(problem.objectives[0])).name == "c"
+    assert _strong_python(problem) == _strong_native(problem) == (0, 1)
+
+
+def test_strong_ejr_plus_objective_only_selected_raises():
+    instance = build_solved_instance(make_objective_only_variable_problem())
+    for metric in (strong_ejr_plus_native, strong_ejr_plus_strict_native):
+        with pytest.raises(
+            ValueError, match="^Selected variable p3 has no PB cost$"
+        ):
+            metric(instance)
+
+
+def test_strong_ejr_plus_zero_cost():
+    # mirrors test_metrics: price p2 0 -> nobody out -> fail (both)
+    problem = make_tiny_problem()
+    problem.constraints["pb_constraint"].expr[_variable(problem, "p2")] = 0
+    assert _strong_native(problem) == (1, 1)
+
+
+def test_strong_ejr_plus_zero_budget():
+    # mirrors test_metrics: thr 0 -> v1, v2 out -> ok (both)
+    problem = make_tiny_problem()
+    problem.constraints["pb_constraint"].constant = 0
+    assert _strong_native(problem) == (0, 0)
+
+
+def test_strong_ejr_plus_skips_dummy():
+    problem = make_tiny_problem()
+    problem.fixObjective()
+    assert "__dummy" in {v.name for v in problem.variables()}
+    assert _strong_native(problem) == (0, 1)
+
+
+def test_strong_ejr_plus_empty_objectives():
+    # python divides B by 0 voters
+    problem = MultiObjectiveLpProblem("empty", objectives=[])
+    p1 = LpVariable("p1", cat="Binary")
+    p1.setInitialValue(0)
+    problem += 10 * p1 <= 20, "pb_constraint"
+    with pytest.raises(ZeroDivisionError):
+        get_metrics([Metric.STRONG_EJR_PLUS], problem)
+    for native in (
+        Metric.STRONG_EJR_PLUS_NATIVE,
+        Metric.STRONG_EJR_PLUS_STRICT_NATIVE,
+    ):
+        with pytest.raises(ValueError, match="no objectives"):
+            get_metrics([native], problem)
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_strong_ejr_plus_weighted_equals_expanded(seed):
+    # weight 2w == 2w identical voters (same pay -> dropped together)
+    weighted = make_random_problem(seed)
+    weights = {name: 2 * w for name, w in weighted.objectives_weights.items()}
+    weighted.set_objectives_weights(weights)
+    expanded = make_random_problem(seed)
+    expanded.set_objectives([
+        LpAffineExpression(obj, name=f"{obj.name}_{k}")
+        for obj in expanded.objectives
+        for k in range(int(weights[cast(str, obj.name)]))
+    ])
+    expanded.set_objectives_weights({})
+    assert (
+        _strong_native(weighted)
+        == _strong_native(expanded)
+        == _strong_python(weighted)
     )
 
 

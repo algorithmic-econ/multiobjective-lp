@@ -39,6 +39,8 @@ ejr_plus(problem)  # single metric -> {"ejr_plus": 0}
 | `EJR_PLUS_STRICT_NATIVE` | native | same as `EJR_PLUS_STRICT` | needs `[native]` |
 | `EJR_PLUS_UP_TO_BEST_NATIVE` | native | same as `EJR_PLUS_UP_TO_BEST` | needs `[native]` |
 | `EJR_PLUS_DEGREE_NATIVE` | native | same as `EJR_PLUS_DEGREE` | needs `[native]` |
+| `STRONG_EJR_PLUS_NATIVE` | native | same as `STRONG_EJR_PLUS` | needs `[native]` |
+| `STRONG_EJR_PLUS_STRICT_NATIVE` | native | same as `STRONG_EJR_PLUS_STRICT` | needs `[native]` |
 
 Voter weight = `problem.objectives_weights[objective.name]` (multiplicity
 of deduplicated identical voters; unnamed / absent → 1; float ok,

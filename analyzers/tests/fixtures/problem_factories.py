@@ -1,4 +1,5 @@
 import random
+from collections.abc import Mapping, Sequence
 
 from muoblp.model.multi_objective_lp import MultiObjectiveLpProblem
 from pulp import LpAffineExpression, LpVariable, lpSum
@@ -369,6 +370,69 @@ def make_random_sparse_problem(seed: int) -> MultiObjectiveLpProblem:
     problem.set_objectives_weights({
         f"v{i}": rng.randint(1, 6) / 2 for i in range(n_voters)
     })
+    return problem
+
+
+def make_strong_ejr_problem(
+    objectives: Sequence[Mapping[str, float]],
+    costs: Mapping[str, float],
+    selected: set[str],
+    budget: float,
+) -> MultiObjectiveLpProblem:
+    """Selected variables of `costs` = 1 else 0; objectives unnamed
+    (weight 1) as `{name: utility}`; PB constraint `costs <= budget`."""
+    variables = {name: LpVariable(name, cat="Binary") for name in costs}
+    for name, var in variables.items():
+        var.setInitialValue(1 if name in selected else 0)
+    problem = MultiObjectiveLpProblem(
+        "strong",
+        objectives=[
+            LpAffineExpression({variables[x]: u for x, u in obj.items()})
+            for obj in objectives
+        ],
+        objectives_weights={},
+    )
+    problem += (
+        LpAffineExpression({variables[x]: c for x, c in costs.items()})
+        <= budget,
+        "pb_constraint",
+    )
+    return problem
+
+
+def make_party_list_problem(
+    parties: Sequence[int],
+    k: int,
+    outcome: Sequence[int],
+    weighted: bool = False,
+) -> MultiObjectiveLpProblem:
+    # pabulib comparative_ejr_plus_violations_test: k projects ($1) per
+    # party, B k; party j voters approve (u 1) only party j's projects;
+    # first outcome[j] of them selected. weighted: 1 voter / party, w = size
+    projects = [
+        [LpVariable(f"p{j}_{i}", cat="Binary") for i in range(k)]
+        for j in range(len(parties))
+    ]
+    for party, chosen in zip(projects, outcome, strict=True):
+        for i, var in enumerate(party):
+            var.setInitialValue(1 if i < chosen else 0)
+    objectives = []
+    weights = {}
+    for j, (size, party) in enumerate(zip(parties, projects, strict=True)):
+        for i in range(1 if weighted else size):
+            name = f"party{j}" if weighted else f"v{j}_{i}"
+            objectives.append(
+                LpAffineExpression(dict.fromkeys(party, 1), name=name)
+            )
+            weights[name] = size if weighted else 1
+    problem = MultiObjectiveLpProblem(
+        "party_list", objectives=objectives, objectives_weights=weights
+    )
+    problem += (
+        LpAffineExpression({var: 1 for party in projects for var in party})
+        <= k,
+        "pb_constraint",
+    )
     return problem
 
 

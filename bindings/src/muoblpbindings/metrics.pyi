@@ -41,3 +41,14 @@ def ejr_plus_degree(instance: SolvedInstance) -> float | None:
     (sat + cost_c) / ((k / n) * budget); None if no unselected candidate is
     approved. Raises ValueError without a unique PB constraint or on budget 0
     """
+
+def strong_ejr_plus(instance: SolvedInstance, up_to_one: bool = True) -> int:
+    """
+    pabulib strong EJR+ failures: unselected candidates c for which, with
+    W ∪ {c}, voters paying for each x in proportion to utility at price
+    min(cost_x / sat_x, cost_c / sat_c) (dropping those paying > B / n and
+    repricing) leave an approver of c active with nobody to drop; c's own
+    share in the pay only if `up_to_one`. Voters weighted. Raises ValueError
+    without a unique PB constraint, if a selected variable has no PB cost,
+    or without objectives
+    """
