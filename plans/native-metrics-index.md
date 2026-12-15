@@ -92,5 +92,6 @@ Order krakow APPROVAL / COST / COST_ORDINAL / bronowice COST_ORDINAL.
   live in `ejr_plus.cpp` or expose it in `metrics.hpp`. New binding fn
   must also be re-exported in `bindings/src/muoblpbindings/metrics.py`.
   C++ edit w/o version bump → `poetry run pip install --force-reinstall
-  --no-deps ../bindings` (analyzers, experiments). Random generator weak
-  for selection-sensitive bugs → add targeted unit tests.
+  --no-deps ../bindings` (analyzers, experiments). Selection-sensitive
+  bugs: `make_random_sparse_problem` parity (auto for every native) +
+  targeted unit tests; e2e mini fixture too small to catch them.

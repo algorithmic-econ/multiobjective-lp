@@ -327,6 +327,51 @@ def make_random_problem(seed: int) -> MultiObjectiveLpProblem:
     return problem
 
 
+def make_random_sparse_problem(seed: int) -> MultiObjectiveLpProblem:
+    """Like `make_random_problem` but tuned for selection-sensitive checks:
+    always mixed selection (>= 1 selected, >= 1 not), 2-30 voters each
+    approving 1-3 of 3-10 candidates (int utilities 1-100), budget = sum
+    of costs (high EJR+ thresholds -> satisfaction near them). Catches e.g.
+    selected coefs leaking into EJR_PLUS_UP_TO_BEST's max, which
+    `make_random_problem` misses."""
+    rng = random.Random(seed)
+    n_voters = rng.randint(2, 30)
+    n_candidates = rng.randint(3, 10)
+
+    candidates = [
+        LpVariable(f"p{j}", cat="Binary") for j in range(n_candidates)
+    ]
+    selected = set(
+        rng.sample(range(n_candidates), rng.randint(1, n_candidates - 1))
+    )
+    for j, candidate in enumerate(candidates):
+        candidate.setInitialValue(1 if j in selected else 0)
+
+    objectives = [
+        LpAffineExpression(
+            {
+                candidate: rng.randint(1, 100)
+                for candidate in rng.sample(candidates, rng.randint(1, 3))
+            },
+            name=f"v{i}",
+        )
+        for i in range(n_voters)
+    ]
+
+    problem = MultiObjectiveLpProblem(
+        f"random_sparse_{seed}", objectives=objectives, objectives_weights={}
+    )
+    costs = [rng.randint(1, 100) for _ in candidates]
+    problem += (
+        lpSum(cost * c for cost, c in zip(costs, candidates)) <= sum(costs),
+        "pb_constraint",
+    )
+    problem.set_objectives_weights({
+        f"v{i}": rng.randint(1, 6) / 2 for i in range(n_voters)
+    })
+    return problem
+
+
 HANDCRAFTED_FACTORIES = (
     make_tiny_problem,
     make_ejr_violation_problem,

@@ -13,7 +13,9 @@ by `experiments` for native analysis metrics.
 - pybind11 `>=3`, scikit-build-core `>=0.12` (build-system deps, auto-fetched).
 
 Build happens transparently on `poetry install` in `solvers`/`experiments`
-(path dep). No auto-rebuild on C++ edits — re-run install to rebuild.
+(path dep). No auto-rebuild on C++ edits: `poetry install` reinstalls only
+on a version change → without a bump use `poetry run pip install
+--force-reinstall --no-deps ../bindings` in each consuming project.
 Persistent build dir `bindings/build/{wheel_tag}` (gitignored) → incremental
 rebuilds (local: clean ~40 s, incremental ~15 s).
 

@@ -42,6 +42,7 @@ from .fixtures.problem_factories import (
     make_none_excluded_problem,
     make_objective_only_variable_problem,
     make_random_problem,
+    make_random_sparse_problem,
     make_tiny_problem,
     make_weighted_objectives_problem,
     make_weighted_problem,
@@ -216,6 +217,24 @@ def test_parity_random(native, python):
     for seed in RANDOM_SEEDS:
         result = get_metrics([python, native], make_random_problem(seed))
         assert result[native] == result[python], f"seed {seed}"
+
+
+@pytest.mark.parametrize(("native", "python"), PAIRS, ids=PAIR_IDS)
+def test_parity_random_sparse(native, python):
+    for seed in RANDOM_SEEDS:
+        problem = make_random_sparse_problem(seed)
+        result = get_metrics([python, native], problem)
+        assert result[native] == result[python], f"seed {seed}"
+
+
+def test_random_sparse_generator_is_not_degenerate():
+    up_to_best = {
+        ejr_plus_up_to_best(make_random_sparse_problem(seed))[
+            "ejr_plus_up_to_best"
+        ]
+        for seed in RANDOM_SEEDS
+    }
+    assert len(up_to_best - {0}) >= 1 and len(up_to_best) >= 3
 
 
 def test_random_generator_is_not_degenerate():
