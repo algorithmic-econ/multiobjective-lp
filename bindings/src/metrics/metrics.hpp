@@ -2,6 +2,8 @@
 
 #include <cmath>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "solved_instance.hpp"
@@ -103,6 +105,11 @@ struct FilteredTerms {
 FilteredTerms filtered_terms(const SolvedInstance& instance,
                              bool positive_only);
 
+// ValueError "<prefix> <name> has no PB cost" for the first missing name in
+// sorted order (python checks names sorted); no-op if none missing
+void throw_first_missing(const std::vector<std::string>& missing,
+                         std::string_view prefix);
+
 // --- metrics ---
 
 // Fraction of voters whose objective value is exactly zero.
@@ -137,5 +144,21 @@ std::optional<double> ejr_plus_degree(const SolvedInstance& instance);
 // no voters.
 // Pybind-free: safe to call with the GIL released.
 size_t strong_ejr_plus(const SolvedInstance& instance, bool up_to_one);
+
+struct ComparativeEjrPlus {
+  size_t failures;
+  size_t below_share;
+};
+
+// pabulib comparative_ejr_plus_violations. EJR timestamp ts of c = per-voter
+// pay at which c's approvers buy c (W for selected c, W ∪ {c} otherwise;
+// voters pay u_x * min(cost_x / sat_x, c's) for x, rounds drop voters paying
+// >= ts, none -> ts = max pay, until no approver of c is left; inf if c has
+// no approver). failures: pairs (unselected c2, selected c1) where, dropping
+// selected by descending ts (tie: name), c2 fits in budget after c1 and
+// ts[c2] < ts[c1]; below_share: unselected c with ts < budget / n. Throws
+// as strong_ejr_plus.
+// Pybind-free: safe to call with the GIL released.
+ComparativeEjrPlus comparative_ejr_plus(const SolvedInstance& instance);
 
 }  // namespace metrics

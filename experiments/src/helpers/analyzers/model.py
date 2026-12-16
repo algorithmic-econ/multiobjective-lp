@@ -55,6 +55,7 @@ class AnalyzerResult(StrictModel):
     EJR_PLUS_DEGREE_NATIVE: dict[str, Any] | None = None
     STRONG_EJR_PLUS_NATIVE: dict[str, Any] | None = None
     STRONG_EJR_PLUS_STRICT_NATIVE: dict[str, Any] | None = None
+    COMPARATIVE_EJR_PLUS_NATIVE: dict[str, Any] | None = None
 
 
 class AnalyzerFailure(StrictModel):

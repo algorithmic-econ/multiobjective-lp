@@ -1353,6 +1353,7 @@ def test_ejr_family_members():
         Metric.STRONG_EJR_PLUS_STRICT,
         Metric.STRONG_EJR_PLUS_STRICT_NATIVE,
         Metric.COMPARATIVE_EJR_PLUS,
+        Metric.COMPARATIVE_EJR_PLUS_NATIVE,
     } == EJR_FAMILY
 
 

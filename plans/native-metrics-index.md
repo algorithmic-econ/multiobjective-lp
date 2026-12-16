@@ -29,7 +29,11 @@ POWER_INEQUALITY (≤0.4 s python); threading.
 | 01 | EJR_PLUS_UP_TO_BEST_NATIVE | [native-01-ejr-plus-up-to-best-plan.md](archive/native-01-ejr-plus-up-to-best-plan.md) | `feat/native-ejr-plus-up-to-best` | — | [x] |
 | 02 | EJR_PLUS_DEGREE_NATIVE | [native-02-ejr-plus-degree-plan.md](archive/native-02-ejr-plus-degree-plan.md) | `feat/native-ejr-plus-degree` | 01 merged | [x] |
 | 03 | STRONG_EJR_PLUS_NATIVE + STRONG_EJR_PLUS_STRICT_NATIVE | [native-03-strong-ejr-plus-plan.md](archive/native-03-strong-ejr-plus-plan.md) | `feat/native-strong-ejr-plus` | 02 merged | [x] |
-| 04 | COMPARATIVE_EJR_PLUS_NATIVE | [native-04-comparative-ejr-plus-plan.md](native-04-comparative-ejr-plus-plan.md) | `feat/native-comparative-ejr-plus` | 03 merged (reuses its helpers) | [ ] |
+| 04 | COMPARATIVE_EJR_PLUS_NATIVE | [native-04-comparative-ejr-plus-plan.md](archive/native-04-comparative-ejr-plus-plan.md) | `feat/native-comparative-ejr-plus` | 03 merged (reuses its helpers) | [x] |
+
+All 4 done (bindings 0.0.28 → 0.0.31): every heavy EJR-family python metric
+has a bit-exact native twin. Open: threads / faster timestamp rounds if
+waw-size citywide COMPARATIVE (3–6 min native) becomes a bottleneck.
 
 Serial: every PR bumps bindings → parallel PRs clash on version + locks.
 Version = next free at impl time (expected 0.0.28 → 0.0.31).
@@ -90,6 +94,7 @@ Order krakow APPROVAL / COST / COST_ORDINAL / bronowice COST_ORDINAL.
 - EJR_PLUS_UP_TO_BEST_NATIVE 376 / 0 / 0 / 0 (01, == python)
 - EJR_PLUS_DEGREE_NATIVE 0.453472 / 1.73699 / 3.79334 / 2.92932 (02, == python exact)
 - STRONG_EJR_PLUS_NATIVE 0 / 0 / 0 / 0; STRONG_EJR_PLUS_STRICT_NATIVE 260 / 266 / 260 / 10 (03, == python)
+- COMPARATIVE_EJR_PLUS_NATIVE (failures/below) 189/0 / 5198/0 / 4575/0 / 0/0 (04; python only bronowice, ==)
 
 ## Notes for future sessions
 - 01: `is_selected` in `metrics.hpp`; `ejr_plus_failures(instance, budget,
@@ -119,3 +124,8 @@ Order krakow APPROVAL / COST / COST_ORDINAL / bronowice COST_ORDINAL.
   `STRONG_EJR_PLUS` (0 on mini fixture). Latent: `total_weight` naive sum
   vs python `sum()` → diverges for non-dyadic float weights (0.1/0.2/0.3:
   0.6000000000000001 vs 0.6); real weights are ints → not fixed (leftovers).
+- 04: `ComparativeEjrPlus` + `TimestampSolver` (anon ns,
+  `comparative_ejr_plus.cpp`); `throw_first_missing` in `metrics.hpp`.
+  Float-order mutants (drop round, max tie) survive count-level tests
+  unless a ulp ts flip hits a tie → random search vs python mutants to
+  find killing instances (scratch `mutants.py` pattern).

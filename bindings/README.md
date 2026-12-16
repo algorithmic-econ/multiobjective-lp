@@ -54,7 +54,7 @@ this shape implicitly (no compile-time link to core):
   budget = its `abs(constant)`, per-var cost = its coef (other constraints
   ignored, as python `_pb_costs`); none/many → `ValueError` only from metrics that
   need it (`ejr_plus`, `ejr_plus_up_to_best`, `ejr_plus_degree`,
-  `strong_ejr_plus`).
+  `strong_ejr_plus`, `comparative_ejr_plus`).
 - `prob.objectives_weights[objective.name]` = voter weight (multiplicity);
   unnamed objective / absent name → 1; non-finite or ≤ 0 → `ValueError`.
   Metrics count a weight-w voter as w identical voters.
@@ -113,6 +113,12 @@ this shape implicitly (no compile-time link to core):
   those paying > B / n, reprice); `up_to_one=False` leaves c's share out of
   the pay; selected var w/o PB cost or no objectives → `ValueError`; parity
   with python `strong_ejr_plus(_strict)`.
+- `metrics.comparative_ejr_plus(instance)` — pabulib comparative EJR+ →
+  `(failures, ts_below_share)`: EJR timestamps (W / W ∪ {c}, rounds drop
+  voters paying ≥ ts), pairs (unselected c2, selected c1) with c2 fitting
+  after dropping by descending ts and ts[c2] < ts[c1], plus unselected ts <
+  B / n; selected var w/o PB cost or no objectives → `ValueError`; parity
+  with python `comparative_ejr_plus`.
 
 See `src/muoblpbindings/__init__.pyi` and `metrics.pyi` for signatures.
 

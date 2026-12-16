@@ -20,7 +20,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # native (C++) metrics: muoblpbindings.metrics, imported lazily
-native = ["muoblpbindings>=0.0.30,<0.1"]
+native = ["muoblpbindings>=0.0.31,<0.1"]
 
 [project.urls]
 repository = "https://github.com/algorithmic-econ/multiobjective-lp"

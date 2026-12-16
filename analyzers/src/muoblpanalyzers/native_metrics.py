@@ -71,6 +71,16 @@ def strong_ejr_plus_strict_native(instance: "SolvedInstance") -> dict:
     }
 
 
+def comparative_ejr_plus_native(instance: "SolvedInstance") -> dict:
+    from muoblpbindings.metrics import comparative_ejr_plus
+
+    failures, below_share = comparative_ejr_plus(instance)
+    return {
+        "comparative_ejr_plus": failures,
+        "comparative_ejr_plus_ts_below_share": below_share,
+    }
+
+
 NATIVE_STRATEGIES: dict[Metric, Callable[["SolvedInstance"], dict]] = {
     Metric.EXCLUSION_RATIO_NATIVE: exclusion_ratio_native,
     Metric.EJR_PLUS_NATIVE: ejr_plus_native,
@@ -79,6 +89,7 @@ NATIVE_STRATEGIES: dict[Metric, Callable[["SolvedInstance"], dict]] = {
     Metric.EJR_PLUS_DEGREE_NATIVE: ejr_plus_degree_native,
     Metric.STRONG_EJR_PLUS_NATIVE: strong_ejr_plus_native,
     Metric.STRONG_EJR_PLUS_STRICT_NATIVE: strong_ejr_plus_strict_native,
+    Metric.COMPARATIVE_EJR_PLUS_NATIVE: comparative_ejr_plus_native,
 }
 
 # parity tests iterate this map: every native metric must be registered here
@@ -90,4 +101,5 @@ PYTHON_COUNTERPART: dict[Metric, Metric] = {
     Metric.EJR_PLUS_DEGREE_NATIVE: Metric.EJR_PLUS_DEGREE,
     Metric.STRONG_EJR_PLUS_NATIVE: Metric.STRONG_EJR_PLUS,
     Metric.STRONG_EJR_PLUS_STRICT_NATIVE: Metric.STRONG_EJR_PLUS_STRICT,
+    Metric.COMPARATIVE_EJR_PLUS_NATIVE: Metric.COMPARATIVE_EJR_PLUS,
 }

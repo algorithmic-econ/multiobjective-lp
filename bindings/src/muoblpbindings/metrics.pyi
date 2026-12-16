@@ -52,3 +52,15 @@ def strong_ejr_plus(instance: SolvedInstance, up_to_one: bool = True) -> int:
     without a unique PB constraint, if a selected variable has no PB cost,
     or without objectives
     """
+
+def comparative_ejr_plus(instance: SolvedInstance) -> tuple[int, int]:
+    """
+    pabulib comparative EJR+ as (failures, ts_below_share). EJR timestamp
+    ts of c: per-voter pay at which c's approvers buy c (W for selected c,
+    W ∪ {c} otherwise; voters paying >= ts drop in rounds, none -> ts = max
+    pay). failures: pairs (unselected c2, selected c1) where, dropping
+    selected by descending ts (tie: name), c2 fits in budget after c1 and
+    ts[c2] < ts[c1]; ts_below_share: unselected c with ts < B / n. Voters
+    weighted. Raises ValueError without a unique PB constraint, if a
+    selected variable has no PB cost, or without objectives
+    """

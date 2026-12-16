@@ -74,6 +74,12 @@ Python 46–91 s per big project on waw 2023 citywide; krakow citywide est.
 3. If native still too slow (>10 min/problem): stop + threads follow-up
    plan, or optimize in this PR? Default follow-up plan.
 
+## Decisions (session, 2026-12-15)
+- Q1 no debug `_ejr_timestamps` binding; metric-level parity only.
+- Q2 sample config only if krakow citywide native ≤ ~2 min/problem, else
+  leave out + note.
+- Q3 native > 10 min/problem → stop, threads follow-up plan.
+
 ## Steps
 1. `git checkout feat/pabulib-metrics-base && git pull && git checkout -b feat/native-comparative-ejr-plus`; ask unresolved.
 2. C++ timestamp + metric + CMake + binder + `.pyi` + README; python invariant comment.
