@@ -654,7 +654,7 @@ url = "../core"
 
 [[package]]
 name = "muoblpanalyzers"
-version = "0.0.1"
+version = "0.0.2"
 description = "Analysis metrics for solved multi objective linear programs"
 optional = false
 python-versions = ">=3.13"
@@ -664,7 +664,7 @@ develop = true
 
 [package.dependencies]
 muoblp = ">=1.0.5,<2.0"
-muoblpsolvers = ">=0.0.15,<0.1"
+muoblpsolvers = ">=0.0.16,<0.1"
 pulp = "3.3.2"
 
 [package.extras]
@@ -690,7 +690,7 @@ url = "../bindings"
 
 [[package]]
 name = "muoblpsolvers"
-version = "0.0.15"
+version = "0.0.16"
 description = "Solvers for multi objective linear programming"
 optional = false
 python-versions = ">=3.13"
@@ -700,7 +700,7 @@ develop = true
 
 [package.dependencies]
 muoblp = ">=1.0.5,<2.0"
-muoblpbindings = ">=0.0.24,<0.1"
+muoblpbindings = ">=0.0.31,<0.1"
 pulp = "3.3.2"
 
 [package.source]

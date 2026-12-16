@@ -7,7 +7,6 @@ on:
   push:
     branches:
       - main
-      - feat/roadmap-base-branch
   pull_request:
 
 jobs:
