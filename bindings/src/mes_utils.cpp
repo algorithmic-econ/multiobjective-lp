@@ -6,18 +6,36 @@
 #include <string>
 #include <set>
 #include <ranges>
+#include <limits>
 
 using namespace std;
 
 using VoterId = string;
 using CandidateId = string;
-using Utility = long long;
+using Utility = long long;  // per-voter utility (int, B6); prices are double
 using Cost = double;
+
+// Method of Equal Shares, fixed budget, additive cardinal utilities
+// (Peters, Pierczyński, Skowron 2021; == pabutools `method_of_equal_shares`
+// with `Additive_Cardinal_Sat`, satisfaction = objective coefficient u).
+//
+// Each round selects the affordable candidate with minimal price per unit of
+// utility ρ: supporters pay min(ρ·u, budget) and the payments sum to cost.
+// Ties: cheaper -> larger total utility -> smallest name.
+//
+// Satisfaction per experiments `Utility` (coefficient of a voter's objective):
+//   APPROVAL        1                    (pabutools Cardinality_Sat)
+//   COST            cost                 (pabutools Cost_Sat)
+//   ORDINAL         len(ballot) - rank
+//   CUMULATIVE      points
+//   COST_ORDINAL    cost * (len(ballot) - rank)
+//   COST_CUMULATIVE cost * points
+// (Before bindings 0.0.27 the rule was max cost/ρ, i.e. satisfaction u·cost.)
 
 namespace {
 
 CandidateId break_ties(const unordered_map<CandidateId, Cost>& cost,
-                       const unordered_map<CandidateId, Utility>& total_utility,
+                       const unordered_map<CandidateId, double>& total_utility,
                        vector<CandidateId> choices) {
     // COST
     double best_cost = cost.at(*ranges::min_element(choices, [&](const CandidateId& a, const CandidateId& b) {
@@ -29,7 +47,7 @@ CandidateId break_ties(const unordered_map<CandidateId, Cost>& cost,
     choices = vector<CandidateId>(filtered_by_cost.begin(), filtered_by_cost.end()); // Assign back to choices
 
     // UTILITY
-    Utility best_utility = total_utility.at(*ranges::max_element(choices, [&](const CandidateId& a, const CandidateId& b) {
+    double best_utility = total_utility.at(*ranges::max_element(choices, [&](const CandidateId& a, const CandidateId& b) {
         return total_utility.at(a) < total_utility.at(b);
     }));
     auto filtered_by_utility = choices | views::filter([&](const CandidateId& candidate) {
@@ -37,72 +55,73 @@ CandidateId break_ties(const unordered_map<CandidateId, Cost>& cost,
     });
     choices = vector<CandidateId>(filtered_by_utility.begin(), filtered_by_utility.end()); // Assign back to choices
 
-//    if (choices.size() > 1) {
-//        string tie_failed_msg = "Tie-breaking failed: ";
-//        for (const auto& candidate : choices) {
-//            tie_failed_msg += candidate + " ";
-//        }
-//        throw runtime_error(tie_failed_msg);
-//    }
-    return choices[0];
+    // NAME: deterministic (choices order = unordered_map iteration)
+    return ranges::min(choices);
 }
 
 }
 
 vector<CandidateId> equal_shares_utils(
-    const vector<VoterId>& voters,
+    const unordered_map<VoterId, double>& voters,
     const vector<CandidateId>& projects,
     const unordered_map<CandidateId, Cost>& cost,
     const unordered_map<CandidateId, vector<pair<VoterId, Utility>>>& approvals_utilities,
-    const unordered_map<CandidateId, Utility>& total_utility,
+    const unordered_map<CandidateId, double>& total_utility,
     double total_budget) {
 
-    unordered_map<VoterId, double> budget;
-    for (const auto& voter : voters) {
-        budget[voter] = total_budget / voters.size();
+    // Weighted voter == weight identical copies, each with own budget.
+    double total_weight = 0.0;
+    for (const auto& [_, weight] : voters) {
+        total_weight += weight;
     }
 
-    unordered_map<CandidateId, Utility> remaining;
+    unordered_map<VoterId, double> budget;
+    for (const auto& [voter, _] : voters) {
+        budget[voter] = total_budget / total_weight;
+    }
+
+    // candidate -> lower bound of its current ρ: the previous ρ (budgets only
+    // shrink, so ρ only grows), initially cost / total utility (nobody capped)
+    unordered_map<CandidateId, double> min_rho;
     for (const auto& candidate : projects) {
-        if (cost.at(candidate) > 0 && !approvals_utilities.at(candidate).empty()) {
-            remaining[candidate] = total_utility.at(candidate);
+        if (cost.at(candidate) > 0 && total_utility.at(candidate) > 0) {
+            min_rho[candidate] = cost.at(candidate) / total_utility.at(candidate);
         }
     }
 
     vector<CandidateId> winners;
-    while (!remaining.empty()) {
+    while (!min_rho.empty()) {
         vector<CandidateId> best_candidates;
-        double best_eff_vote_count = 0.0;
+        double best_rho = numeric_limits<double>::infinity();
 
-        // Sort remaining candidates by decreasing previous effective vote count
-        vector<CandidateId> remaining_sorted(remaining.size()); // Initialize with size
-        transform(remaining.begin(), remaining.end(),
-            remaining_sorted.begin(), [](const auto& candidate_utility) { return candidate_utility.first; }
-            );
+        // Scan remaining candidates by increasing previous ρ
+        vector<CandidateId> remaining_sorted;
+        remaining_sorted.reserve(min_rho.size());
+        for (const auto& [candidate, _] : min_rho) {
+            remaining_sorted.push_back(candidate);
+        }
         sort(remaining_sorted.begin(), remaining_sorted.end(),
-                  [&](const CandidateId& a, const CandidateId& b) { return remaining[a] > remaining[b]; }
-                  );
+             [&](const CandidateId& a, const CandidateId& b) { return min_rho[a] < min_rho[b]; });
 
         set<CandidateId> unaffordable_candidates;
 
         for (const auto& candidate : remaining_sorted) {
-            double previous_eff_vote_count = remaining[candidate];
-            if (previous_eff_vote_count < best_eff_vote_count) {
-                // Cannot be better then the best so far
+            if (min_rho[candidate] > best_rho) {
+                // Cannot be better than the best so far
                 break;
             }
 
             // Check if candidate is affordable
             double money_behind_now = 0.0;
             for (const auto& [voter, _] : approvals_utilities.at(candidate)) {
-                money_behind_now += budget[voter];
+                money_behind_now += voters.at(voter) * budget[voter];
             }
             if (money_behind_now < cost.at(candidate)) {
                 unaffordable_candidates.insert(candidate);
                 continue;
             }
 
-            // Sort current approvers
+            // Supporters by increasing budget / utility (first to be capped)
             vector<pair<VoterId, Utility>> current_approvers_utilities = approvals_utilities.at(candidate);
             sort(current_approvers_utilities.begin(), current_approvers_utilities.end(),
                       [&](const auto& a, const auto& b) {
@@ -112,21 +131,23 @@ vector<CandidateId> equal_shares_utils(
                       });
 
             double paid_so_far = 0.0;
-            double denominator = static_cast<double>(total_utility.at(candidate));
+            double denominator = total_utility.at(candidate);
 
             for (const auto& [voter, utility] : current_approvers_utilities) {
-                double payment_factor = (cost.at(candidate) - paid_so_far) / denominator;
-                double eff_vote_count = cost.at(candidate) / payment_factor;
+                // price per unit of utility if this and later supporters pay ρ·u
+                double rho = (cost.at(candidate) - paid_so_far) / denominator;
 
-                if (payment_factor * utility > budget[voter]) {
-                    paid_so_far += budget[voter];
-                    denominator -= utility;
+                if (rho * utility > budget[voter]) {
+                    // capped: pays whole budget
+                    double weight = voters.at(voter);
+                    paid_so_far += weight * budget[voter];
+                    denominator -= weight * static_cast<double>(utility);
                 } else {
-                    remaining[candidate] = eff_vote_count;
-                    if (eff_vote_count > best_eff_vote_count) {
-                        best_eff_vote_count = eff_vote_count;
+                    min_rho[candidate] = rho;
+                    if (rho < best_rho) {
+                        best_rho = rho;
                         best_candidates = {candidate};
-                    } else if (eff_vote_count == best_eff_vote_count) {
+                    } else if (rho == best_rho) {
                         best_candidates.push_back(candidate);
                     }
                     break;
@@ -135,7 +156,7 @@ vector<CandidateId> equal_shares_utils(
         }
         // Remove candidates that were marked for removal in this iteration
         for (const auto& candidate_to_remove : unaffordable_candidates) {
-            remaining.erase(candidate_to_remove);
+            min_rho.erase(candidate_to_remove);
         }
 
         if (best_candidates.empty()) {
@@ -144,12 +165,11 @@ vector<CandidateId> equal_shares_utils(
 
         CandidateId selected_candidate = break_ties(cost, total_utility, best_candidates);
         winners.push_back(selected_candidate);
-        remaining.erase(selected_candidate);
+        min_rho.erase(selected_candidate);
 
-        // Charge approvers
-        double best_max_payment = cost.at(selected_candidate) / best_eff_vote_count;
+        // Charge approvers: min(ρ·u, budget)
         for (const auto& [voter, utility] : approvals_utilities.at(selected_candidate)) {
-            double payment = best_max_payment * utility;
+            double payment = best_rho * utility;
             budget[voter] -= min(payment, budget[voter]);
         }
     }

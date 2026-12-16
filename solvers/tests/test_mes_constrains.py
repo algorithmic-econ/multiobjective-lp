@@ -10,8 +10,8 @@ from muoblpsolvers import MethodOfEqualSharesConstrainsSolver
 @pytest.mark.parametrize(
     "utility_type, expected",
     [
-        ("APPROVAL", ["_A", "_D", "_E"]),
-        ("COST", ["_B", "_D", "_F"]),
+        ("APPROVAL", ["_A", "_E", "_F"]),
+        ("COST", ["_A", "_D", "_E"]),
     ],
 )
 def test_mes_constrains_solver(

@@ -2,28 +2,94 @@ import logging
 import re
 import sys
 from pathlib import Path
-from typing import cast
+from typing import NamedTuple, cast
 
 import pandas as pd
 import seaborn as sns
 import matplotlib.pyplot as plt
+from muoblpanalyzers import Metric
 
 from helpers.analyzers.model import AggregatorConfig, AnalyzerResult
 from helpers.utils.utils import read_from_json
 
 logger = logging.getLogger(__name__)
 
-# metric key -> (value key inside the metric dict, display name)
-METRIC_DISPLAY_MAP = {
-    "EXCLUSION_RATIO": ("exclusion_ratio", "Exclusion Ratio"),
-    "SUM_OBJECTIVES": ("sum", "Sum Objectives"),
-    "TOTAL_COST": ("total_cost", "Total Cost"),
-    "EJR_PLUS": ("ejr_plus", "EJR Plus"),
-}
-
 TIME_METRIC = "running time (s.)"
-SUM_OBJECTIVES_LABEL = METRIC_DISPLAY_MAP["SUM_OBJECTIVES"][1]
-TOTAL_COST_LABEL = METRIC_DISPLAY_MAP["TOTAL_COST"][1]
+SUM_OBJECTIVES_LABEL = "Sum Objectives"
+TOTAL_COST_LABEL = "Total Cost"
+ZOOMED_COST_LABEL = f"{TOTAL_COST_LABEL} (zoomed)"
+
+
+class MetricSeries(NamedTuple):
+    metric: Metric
+    # value key inside the metric dict (one metric may yield several)
+    val_key: str
+    label: str
+    # bucket mode w/ normalize_baseline: divided by the baseline's value.
+    # Scale-dependent magnitudes only; counts (baseline often 0) and
+    # ratios stay raw
+    normalize: bool = False
+
+
+# plot panel order; native twins, CONSTRAINTS, INSTANCE_SIZE not plotted
+METRIC_SERIES = [
+    MetricSeries(Metric.EXCLUSION_RATIO, "exclusion_ratio", "Exclusion Ratio"),
+    MetricSeries(
+        Metric.SUM_OBJECTIVES, "sum", SUM_OBJECTIVES_LABEL, normalize=True
+    ),
+    MetricSeries(
+        Metric.AVG_SATISFACTION, "avg_satisfaction", "Avg Satisfaction"
+    ),
+    MetricSeries(
+        Metric.AVG_SCORE_SATISFACTION,
+        "avg_score_satisfaction",
+        "Avg Score Satisfaction",
+    ),
+    MetricSeries(
+        Metric.AVG_CUMULATIVE_SATISFACTION,
+        "avg_cumulative_satisfaction",
+        "Avg Cumulative Satisfaction",
+    ),
+    MetricSeries(
+        Metric.AVG_CUMULATIVE_SCORE_SATISFACTION,
+        "avg_cumulative_score_satisfaction",
+        "Avg Cumulative Score Satisfaction",
+    ),
+    MetricSeries(
+        Metric.TOTAL_COST, "total_cost", TOTAL_COST_LABEL, normalize=True
+    ),
+    MetricSeries(Metric.AVG_COST, "avg_cost", "Avg Cost"),
+    MetricSeries(
+        Metric.BUDGET_EXHAUSTION, "budget_exhaustion", "Budget Exhaustion"
+    ),
+    MetricSeries(Metric.EJR_PLUS, "ejr_plus", "EJR Plus"),
+    MetricSeries(Metric.EJR_PLUS_STRICT, "ejr_plus_strict", "EJR Plus Strict"),
+    MetricSeries(
+        Metric.EJR_PLUS_UP_TO_BEST,
+        "ejr_plus_up_to_best",
+        "EJR Plus Up To Best",
+    ),
+    MetricSeries(Metric.EJR_PLUS_DEGREE, "ejr_plus_degree", "EJR Plus Degree"),
+    MetricSeries(Metric.STRONG_EJR_PLUS, "strong_ejr_plus", "Strong EJR Plus"),
+    MetricSeries(
+        Metric.STRONG_EJR_PLUS_STRICT,
+        "strong_ejr_plus_strict",
+        "Strong EJR Plus Strict",
+    ),
+    MetricSeries(
+        Metric.COMPARATIVE_EJR_PLUS,
+        "comparative_ejr_plus",
+        "Comparative EJR Plus",
+    ),
+    MetricSeries(
+        Metric.COMPARATIVE_EJR_PLUS,
+        "comparative_ejr_plus_ts_below_share",
+        "Comparative EJR Plus TS Below Share",
+    ),
+    MetricSeries(
+        Metric.POWER_INEQUALITY, "power_inequality", "Power Inequality"
+    ),
+]
 
 
 def load_rows(metrics_json_path: Path) -> list[AnalyzerResult]:
@@ -72,15 +138,16 @@ def _rows_to_frame(rows: list[AnalyzerResult], group_by: str) -> pd.DataFrame:
         else:
             city_display = row.city
 
-        for metric_key, (val_key, display_name) in METRIC_DISPLAY_MAP.items():
-            metric_dict = getattr(row, metric_key)
-            val = metric_dict.get(val_key) if metric_dict else None
+        for series in METRIC_SERIES:
+            metric_dict = getattr(row, series.metric)
+            # None (e.g. ejr_plus_degree w/o candidate) -> no record, not 0
+            val = metric_dict.get(series.val_key) if metric_dict else None
             if val is None:
                 continue
             record = {
                 "City": city_display,
                 "Solver": solver_label,
-                "Metric": display_name,
+                "Metric": series.label,
                 "Value": val,
             }
             if group_by == "instance_size_bucket":
@@ -164,7 +231,7 @@ def _add_zoomed_cost_panel(
     zoomed = cost_rows.loc[
         (cost_rows["Value"] >= lo) & (cost_rows["Value"] <= hi)
     ].copy()
-    zoomed["Metric"] = "Total Cost (zoomed)"
+    zoomed["Metric"] = ZOOMED_COST_LABEL
     return pd.concat([df_agg, zoomed], ignore_index=True)
 
 
@@ -179,20 +246,15 @@ def _build_bucket_dataframe(
 ) -> pd.DataFrame:
     if config.normalize_baseline is not None:
         baseline = str(config.normalize_baseline)
-        df = _normalize_relative_to_baseline(
-            df,
-            SUM_OBJECTIVES_LABEL,
-            baseline,
-            config.clip_upper,
-            _relative_label(SUM_OBJECTIVES_LABEL, baseline),
-        )
-        df = _normalize_relative_to_baseline(
-            df,
-            TOTAL_COST_LABEL,
-            baseline,
-            config.clip_upper,
-            _relative_label(TOTAL_COST_LABEL, baseline),
-        )
+        for series in METRIC_SERIES:
+            if series.normalize:
+                df = _normalize_relative_to_baseline(
+                    df,
+                    series.label,
+                    baseline,
+                    config.clip_upper,
+                    _relative_label(series.label, baseline),
+                )
 
     if df.empty:
         return df
@@ -235,13 +297,20 @@ def build_dataframe(
     return _build_city_dataframe(df)
 
 
-def _metric_col_order(df_agg: pd.DataFrame) -> list[str]:
-    desired_order = []
-    for metric in df_agg["Metric"].unique():
-        desired_order.append(metric)
-        if metric.startswith(f"{TOTAL_COST_LABEL} (rel. to "):
-            desired_order.append("Total Cost (zoomed)")
-    return list(dict.fromkeys(desired_order))
+def _metric_col_order(df_agg: pd.DataFrame, baseline: str | None) -> list[str]:
+    """METRIC_SERIES order (relative labels if normalized, zoomed cost
+    right after total cost), time last; only metrics present in df_agg."""
+    order = []
+    for series in METRIC_SERIES:
+        if baseline is not None and series.normalize:
+            order.append(_relative_label(series.label, baseline))
+            if series.label == TOTAL_COST_LABEL:
+                order.append(ZOOMED_COST_LABEL)
+        else:
+            order.append(series.label)
+    order.append(TIME_METRIC)
+    present = set(df_agg["Metric"])
+    return [metric for metric in order if metric in present]
 
 
 def _apply_style() -> None:
@@ -262,13 +331,15 @@ def _apply_style() -> None:
     )
 
 
-def _plot_bucket(df_agg: pd.DataFrame, output_path: Path) -> None:
+def _plot_bucket(
+    df_agg: pd.DataFrame, output_path: Path, baseline: str | None
+) -> None:
     _apply_style()
     plt.rcParams.update({"lines.linewidth": 1.5, "lines.markersize": 7})
 
     unique_solvers = sorted(df_agg["Solver"].unique())
     markers_list = ["D", "o", "s", "^", "v", "X", "*"]
-    col_order = _metric_col_order(df_agg)
+    col_order = _metric_col_order(df_agg, baseline)
 
     g = sns.relplot(
         data=df_agg,
@@ -281,7 +352,7 @@ def _plot_bucket(df_agg: pd.DataFrame, output_path: Path) -> None:
         kind="line",
         markers=markers_list[: len(unique_solvers)],
         dashes=False,
-        col_wrap=1,
+        col_wrap=2,
         height=5,
         aspect=1.5,
         facet_kws={"sharey": False, "sharex": False, "legend_out": False},
@@ -304,14 +375,16 @@ def _plot_bucket(df_agg: pd.DataFrame, output_path: Path) -> None:
     g.fig.legend(
         handles,
         labels,
-        loc="lower center",
-        bbox_to_anchor=(0.5, 0.02),
+        # just below the grid (fixed bottom margin leaves a gap on tall
+        # grids); bbox_inches="tight" keeps it in the saved figure
+        loc="upper center",
+        bbox_to_anchor=(0.5, 0.0),
         ncol=len(unique_solvers),
         frameon=True,
         edgecolor="black",
         fancybox=False,
     )
-    g.fig.subplots_adjust(bottom=0.18, wspace=0.25, hspace=0.3)
+    g.fig.subplots_adjust(wspace=0.25, hspace=0.3)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     plt.savefig(output_path, dpi=300, bbox_inches="tight")
@@ -327,9 +400,11 @@ def _plot_city(df_agg: pd.DataFrame, output_path: Path) -> None:
         x="City",
         y="Value",
         col="Metric",
+        # normalization is bucket-mode only
+        col_order=_metric_col_order(df_agg, None),
         hue="Solver",
         kind="bar",
-        col_wrap=1,
+        col_wrap=2,
         height=4,
         aspect=2.0,
         sharey=False,
@@ -367,7 +442,12 @@ def plot(df: pd.DataFrame, config: AggregatorConfig) -> None:
 
     output_path = Path(config.output_path)
     if config.group_by == "instance_size_bucket":
-        _plot_bucket(df, output_path)
+        baseline = (
+            str(config.normalize_baseline)
+            if config.normalize_baseline is not None
+            else None
+        )
+        _plot_bucket(df, output_path, baseline)
     else:
         _plot_city(df, output_path)
 

@@ -30,7 +30,7 @@ class Election(TypedDict):
 
 # Solvers honoring GE constraints (named in the rejection message).
 LOWER_BOUND_SOLVERS = (
-    "Greedy, Phragmen, MethodOfEqualSharesExponential, "
+    "Greedy, Phragmen, PhragmenNative, MethodOfEqualSharesExponential, "
     "MethodOfEqualSharesConstrains"
 )
 

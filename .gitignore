@@ -19,3 +19,4 @@ papers/
 
 # local agent worktrees
 .claude/worktrees/
+/bindings/build/

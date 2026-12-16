@@ -69,12 +69,26 @@ def pabutools_to_multi_objective_lp(
         utility,
     )
     baseline_names = {constraint.name for constraint in district_constraints}
+    all_project_names = {
+        variable.name for variable in project_variables.values()
+    }
     for constraint in additional_constraints:
         if constraint.name in baseline_names:
             raise ValueError(
                 f"constraint '{constraint.name}' duplicates a baseline "
                 "constraint: every district is already capped at its own "
                 "budget; drop the DISTRICT/UPPER constraint config"
+            )
+        # 2nd all-projects <= row = 2nd PB constraint -> every solver fails
+        if (
+            constraint.sense == LpConstraintLE
+            and {variable.name for variable in constraint.keys()}
+            == all_project_names
+        ):
+            raise ValueError(
+                f"constraint '{constraint.name}' covers all projects, "
+                "duplicating the budget constraint; drop it or lower the "
+                "budget instead"
             )
         problem.addConstraint(constraint)
 

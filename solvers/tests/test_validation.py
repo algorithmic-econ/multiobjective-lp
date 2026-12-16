@@ -20,6 +20,7 @@ from muoblpsolvers import (
     MethodOfEqualSharesConstrainsSolver,
     MethodOfEqualSharesExponentialSolver,
     MethodOfEqualSharesUtilitySolver,
+    PhragmenNativeSolver,
     PhragmenSolver,
     SingleTransferableVote,
     SolidCoalitionRefinement,
@@ -180,6 +181,7 @@ def test_lower_bound_rejected_by_ge_blind_solvers(
     [
         GreedySolver(msg=False),
         PhragmenSolver(msg=False),
+        PhragmenNativeSolver(msg=False),
         MethodOfEqualSharesExponentialSolver(msg=False, budget_init=1),
         MethodOfEqualSharesConstrainsSolver(msg=False),
     ],

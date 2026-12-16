@@ -35,8 +35,27 @@ class AnalyzerResult(StrictModel):
     CONSTRAINTS: dict[str, Any] | None = None
     INSTANCE_SIZE: dict[str, Any] | None = None
     TOTAL_COST: dict[str, Any] | None = None
+    AVG_SATISFACTION: dict[str, Any] | None = None
+    AVG_SCORE_SATISFACTION: dict[str, Any] | None = None
+    AVG_CUMULATIVE_SATISFACTION: dict[str, Any] | None = None
+    AVG_CUMULATIVE_SCORE_SATISFACTION: dict[str, Any] | None = None
+    AVG_COST: dict[str, Any] | None = None
+    BUDGET_EXHAUSTION: dict[str, Any] | None = None
+    EJR_PLUS_STRICT: dict[str, Any] | None = None
+    EJR_PLUS_UP_TO_BEST: dict[str, Any] | None = None
+    EJR_PLUS_DEGREE: dict[str, Any] | None = None
+    POWER_INEQUALITY: dict[str, Any] | None = None
+    STRONG_EJR_PLUS: dict[str, Any] | None = None
+    STRONG_EJR_PLUS_STRICT: dict[str, Any] | None = None
+    COMPARATIVE_EJR_PLUS: dict[str, Any] | None = None
     EXCLUSION_RATIO_NATIVE: dict[str, Any] | None = None
     EJR_PLUS_NATIVE: dict[str, Any] | None = None
+    EJR_PLUS_STRICT_NATIVE: dict[str, Any] | None = None
+    EJR_PLUS_UP_TO_BEST_NATIVE: dict[str, Any] | None = None
+    EJR_PLUS_DEGREE_NATIVE: dict[str, Any] | None = None
+    STRONG_EJR_PLUS_NATIVE: dict[str, Any] | None = None
+    STRONG_EJR_PLUS_STRICT_NATIVE: dict[str, Any] | None = None
+    COMPARATIVE_EJR_PLUS_NATIVE: dict[str, Any] | None = None
 
 
 class AnalyzerFailure(StrictModel):

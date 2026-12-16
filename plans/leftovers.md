@@ -11,7 +11,7 @@ Env / machine state (NOT in repo):
 - THIS MACHINE: CommandLineTools broken — toolchain missing `c++/v1` headers, bare `clang++` can't compile hello-world. Bindings build needs `SDKROOT=$(xcrun --show-sdk-path) CXXFLAGS="-cxx-isystem $SDKROOT/usr/include/c++/v1"`. Proper fix: reinstall CLT (`xcode-select --install`, needs user). Affects T06/T07 local verify.
 
 Discovered bugs fixed in T01 beyond plan (context for T02 golden):
-- B6: non-dedup objective weights must be int (`1` not `1.0`) — MES bindings take `long long` utilities, pybind rejects float. Dedup path uses `len()` (int) already. If anyone reintroduces float weights/utilities, every MES solve dies with pybind TypeError.
+- B6: non-dedup objective weights must be int (`1` not `1.0`) — MES bindings take `long long` utilities, pybind rejects float. Dedup path uses `len()` (int) already. If anyone reintroduces float weights/utilities, every MES solve dies with pybind TypeError. **Update fix/mes-weights (bindings 0.0.22): weights now float-safe (MES takes `voters: dict[id, double]`, `total_utility` double); per-voter utilities still must be int.**
 - B7: runner must call `problem.write_lp` (custom, appends OBJECTIVES/WEIGHTS) not pulp `writeLP` — analyzer `read_lp_file` requires those sections. Contract covered by `tests/test_lp_roundtrip.py`.
 
 Deferred (has ticket):
@@ -458,8 +458,8 @@ CI (test.yml) notes for T07/future:
 - `prepare_mes_parameters` `costs` now from PB constraint only (was: every constraint's coefs merged, "repeated variables" TODO). Identical in pipeline (all constraints use project cost as coef) — golden + sample EXACT. A hand-built program with non-cost coefs in a side constraint would previously have corrupted MES costs; now can't.
 - `mes/common.py::get_total_budget_constraint` (dup) → **new `solvers/archived_code/`** (pyrightconfig already excluded it; CI ruff check excludes it, `ruff format --diff` still checks it — it's formatted). **Experiments `helpers/analyzers/metrics.py` imported it (3 sites)** → switched to `muoblpsolvers.election_solver.validate_pb_constraint`. Published `muoblpsolvers 0.0.15` still has the old name; next solvers release drops it (no compat needed).
 - `test_common.py` retargeted to `validate_pb_constraint`. `test_time_verbosity.py` prepare-mes tests pass `prob.constraints["pb"]`.
-- Collision: `pabutools_to_multi_objective_lp` raises `ValueError("constraint 'C_ub_<d>' duplicates a baseline constraint: …drop the DISTRICT/UPPER constraint config")` when a config constraint name ∈ baseline names. Only fires multi-district (single-district baseline = `total_budget` only). **Single-district DISTRICT/UPPER still yields a 2nd all-candidates `<=` → solvers raise "too many PB constraint"** (pre-existing, actionable-ish, not touched). In-code TODO removed.
-- **NEW FINDING (unowned, ROADMAP §5)**: the 5 GE-blind solvers also ignore non-PB `<=` caps (per-district `C_ub_*`), e.g. sample citywide `krakow_2024` MES_ADD1. Not rejected (would break sample/golden); documented in solvers README "Known limitation".
+- Collision: `pabutools_to_multi_objective_lp` raises `ValueError("constraint 'C_ub_<d>' duplicates a baseline constraint: …drop the DISTRICT/UPPER constraint config")` when a config constraint name ∈ baseline names. Only fires multi-district (single-district baseline = `total_budget` only). **Single-district DISTRICT/UPPER still yields a 2nd all-candidates `<=` → solvers raise "too many PB constraint"** (pre-existing, actionable-ish, not touched). RESOLVED in cleanup-04 (below): clear `ValueError` at generation. In-code TODO removed.
+- **NEW FINDING (unowned, ROADMAP §5)**: the 5 GE-blind solvers also ignore non-PB `<=` caps (per-district `C_ub_*`), e.g. sample citywide `krakow_2024` MES_ADD1. Not rejected (would break sample/golden); documented in solvers README "Known limitation". → cleanup A3 (2026-12-14): kept documented by design (user); future non-PB solvers ok.
 - Verify GREEN: core 16 / solvers 116→**127** (+5 reject, +4 accept, +2 walk-once; 0 skipped) / experiments 192→**194** pytest; `-m e2e` golden ×2 (NO regen, `git status tests/fixtures` clean); pyright 0 ×2 (no suppressions); ruff 0.15.1 check+format clean repo-wide (104 files). Sample smoke (`rm -rf results/*`, 38.6s) EXACT frozen refs (APPROVAL 0.0033/219239/167; COST 0.0035/1.34763e11/0; COST_ORDINAL 0.0032/2.79444e11/0; bronowice 0.0666/4.35159e9/0). bindings untouched, no CLT workaround needed.
 - Remaining: T32; old bindings repo archive (user, manual). #36 added to §7 paste block.
 
@@ -501,3 +501,206 @@ CI (test.yml) notes for T07/future:
 - Ruff `preview = true` (solvers style), dev ruff pinned `==0.15.1` (= CI; 0.15.22 preview flags ~30 extra in solvers). 4 behaviour-preserving fixes in moved `metrics.py` (`sum(gen)`, `project in voter`; `LpAffineExpression` is dict subclass, no `__contains__` override).
 - CI: publish.yml accepts `analyzers@X.Y.Z(-rc)`; test.yml analyzers in test+pyright matrices, bindings wheel installed for solvers+analyzers, `--all-extras`; ruff.yml `analyzers/`.
 - Release order (user): `bindings@0.0.20` (PyPI has ≤0.0.18) → trusted publisher `muoblpanalyzers` on pypi.org → `analyzers@0.0.1` (no rc).
+
+### From fix-mes-weights (fix/mes-weights, 2026-11-23)
+- Native MES now weight-aware (bindings 0.0.22): `voters` = `dict[id, weight]`, `total_utility` weighted double. w≡1 bit-identical (goldens unchanged). Old dedup MES results invalid → rerun.
+- Separate tickets → both FIXED in cleanup-01 (fix/mes-utils, bindings 0.0.26, below):
+  - ~~`mes_utils.cpp` `remaining` is `unordered_map<CandidateId, long long>` but stores `eff_vote_count` (double) → truncation; affects pruning order / early `break`.~~ FIXED
+  - ~~`break_ties` returns `choices[0]` after cost/utility filters; order = `unordered_map` iteration → exact ties nondeterministic across weighted vs expanded inputs. Fix: final tie-break by candidate name.~~ FIXED (weighted ≠ expanded on ties NOT reproduced by cleanup-00, see below)
+- PHRAGMEN dedup diff → FIXED in fix/phragmen-dedup (below).
+- waw-krk dedup MES_ADD1 rerun lives in `experiments/resources/experiment-results/independent-waw-krk-dedup-fixed/` (+ analyzer-results same name); old `independent-waw-krk-dedup` MES_ADD1 rows still stale.
+
+### From fix-phragmen-dedup (fix/phragmen-dedup, 2026-11-28)
+- Cause of praga-polnoc 2024 COST dedup diff: `update_local_scalings` summed unclamped `timestamp - m_spent` (`compute_local_cap` already clamps). T non-monotone across rounds (bisection low = high/2, e.g. 644→322) → ~1450 voters with `m_spent > T` → negative money → running max order-dependent among equal-utility voters (COST: all supporters tie). Merged voter's position ≠ duplicates' positions → different scalings (non-dedup: identical-ballot voters got {0, 712, 1696}). Not float/tie-break; deterministic, PYTHONHASHSEED-independent. Diverged round 14 (bisection margin -64.9 vs -52.2 at same T).
+- Fix: `max(timestamp - m_spent, 0)` in both sum lines → permutation + dedup invariant. Changes w=1 results too; PHRAGMEN in no golden/sample ref.
+- Tests: `solvers/tests/test_phragmen_weights.py` — 2 unit tests on `update_local_scalings` (fail w/o fix) + 160 seeded property cases (weighted vs shuffled expansion, COST/APPROVAL, bos False/True). Property cases do NOT trigger the bug w/o fix (tried up to 30 cands/150 voters; trigger needs T drop + flipped bisection) → general guard only.
+- Reruns: `experiment-results/independent-waw-krk-phragmen-fixed/` + `independent-waw-krk-dedup-phragmen-fixed/` (+ analyzer-results same names; configs = dedup config w/ PHRAGMEN only, not committed, non-dedup config's `Documents/` paths gone). dedup == non-dedup 54/54 selections + all metrics. vs old: 15/54 changed, all warszawa COST (typically several small projects → 1 bigger), krakow COST_ORDINAL unchanged. Old `independent-waw-krk{,-dedup}` PHRAGMEN rows stale.
+- bos_version latent bugs → FIXED in fix/phragmen-bos (below). Were: uses raw `election["profile"]` vs eps-filtered `profile` keys of `local_caps` → KeyError/ZeroDivision on ≤eps utility (LP writer omits zero coefs → unreachable today); `new_rho` not reset per candidate → `elif new_ratio == lowest_ratio` (both inf) reads stale/unbound value; `best_util` TODO.
+- Version bump deferred until base→main merge (solvers src changed).
+
+### From fix-phragmen-bos (fix/phragmen-bos, 2026-11-28)
+- bos branch now uses eps-filtered `profile` (no KeyError on 0-coef in-memory objectives); `new_rho` reset per candidate, candidates w/ no finite rho skipped (was `UnboundLocalError` in round 1, e.g. cost 1e8 vs 1); `best_util` = weighted utility computed once, `<`/`==` branches merged, TODO dropped.
+- Behaviour-preserving otherwise: inf-ratio candidates could only win while `lowest_ratio` inf, always overridden by first finite one; trigger candidate (sum caps ≥ cost) always finite → `assert next_candidate` holds. Old vs new: 1200 seeded cases (weighted + expanded, COST/APPR) 0 diffs.
+- Tests: `solvers/tests/test_phragmen_bos.py` (zero-coef == omitted, unaffordable candidates skipped; bos=True cases fail w/o fix). Unaffordable test hash-order dependent w/o fix (20 expensive cands → crash ~always).
+
+### From native-phragmen (feat/native-phragmen, 2026-11-28)
+- `PhragmenNative` (bindings 0.0.23 `phragmen`) = C++ port of `phragmen_cardinal`, bit-exact rank parity (900 seeded cases, all option combos). krakow_2024 COST: python 598s → native 3.4s (339 sel), bos 386s → 3.2s (314 sel), identical selections.
+- Python `phragmen.py` `remaining` set → ordered dict: ties were PYTHONHASHSEED-dependent, now profile order (both impls).
+- TOPIC TO INVESTIGATE (needed long term): GE (lower-bound) constraints rejected in `PhragmenNative`, like all native solvers (D15). Python `FeasibilityChecker` = CBC MIP per candidate check; bindings have no MIP solver. Options: MIP/LP lib in bindings (HiGHS?), cheaper GE completion check (knapsack/cover bound), GIL callback to python checker (slow, kills speedup). Same gap blocks native Greedy / MES-Exponential.
+- `compute_local_cap` ignores solver `eps` (hardcoded 1e-6) in both impls — kept faithful.
+
+### From native-ge-investigation (plans/archive/native-ge-feasibility-plan.md, 2026-11-29)
+- GE in native solvers: plan in `plans/archive/native-ge-feasibility-plan.md` → IMPLEMENTED in native-ge-feasibility (below).
+- ~~FUTURE TASK: Gurobi CI job~~ DROPPED (user, 2026-11-30): no long-term license key possible in CI; pip `gurobipy` license rejected from C API. Gurobi tests = local only: pytest marker `gurobi`, deselected by default (`addopts -m 'not gurobi'`), run `poetry install --with gurobi && poetry run pytest -m gurobi`.
+
+### From native-ge-feasibility (bindings 0.0.24, 2026-11-29)
+- `PhragmenNative` accepts GE: C++ `feasibility` target (`bindings/src/feasibility/`): oracle (no-GE = old strict `valid()`, moved from phragmen.cpp) + exact shortcuts (nonneg LE/EQ prefilter, witness pool, greedy repair) + MIP backend (HiGHS bundled / Gurobi dlopen). Python `native_feasibility.py` (`flatten_constraints`, `resolve_gurobi_library`, `feasibility_kwargs`); binding `FeasibilityOracle` class exposed for parity tests / future native Greedy, MES-Exp.
+- **Investigation summary claim WRONG**: pip `gurobipy` license (`gurobipy/.libs/gurobi.lic`, `TYPE=PIP`) does NOT work via dlopen'ed C API → `GRBstartenv` error 10009 "PIP license can only be used from gurobipy interface". Not worked around (license terms). Locally: Gurobi lib found (optional poetry group `gurobi`: `poetry install --with gurobi`), solves skip, only error paths tested (bad path, license → `PulpSolverError` before solving, no GE → lib never loaded). Size-limit (10010) path untested.
+- Parity details: python completion MIP columns = ALL non-dummy vars incl. zero-vote (non-profile) candidates → binder adds them as extra never-selected columns. Rows without items dropped in GE path (as python). Witness recheck tol `1e-9·max(1,|constant|)` (user choice, not strict).
+- HiGHS gotcha: `HighsSparseMatrix` default `start_` already `{0}` → `assign(1, 0)`, not `push_back(0)` (else rows silently shifted, MIP ignores constraints).
+- `phragmen` binding now returns `(rank, timed_out, mismatches)` (was 2-tuple). Mismatch count → python `RuntimeWarning`.
+- Build: `build-dir = "build/{wheel_tag}"` (gitignored), `install.components = ["python"]` (keeps HiGHS install rules out of wheel), `sdist.exclude = ["build"]`. Local clean build ~40 s, incremental ~15 s; .so 4.7 MB (macOS arm64, static HiGHS). CLT workaround NOT needed anymore on this machine (clang++ OK). wheels.yml (manylinux/windows/macos) not yet run with HiGHS fetch — watch first `workflow_dispatch`.
+- Tests: `solvers/tests/test_native_feasibility.py` (oracle vs python checker 60 seeds × shortcuts on/off, shortcuts identical 200 seeds, no-GE == valid(), forced mismatch, errors) + `test_phragmen_native.py` LB rank parity (20 seeds × COST/APPR × bos). Random LB generator plants a feasible set (else ~half instances globally infeasible → empty ranks).
+- Per-MIP time limit not passed (timeLimit only checked between Phragmen iterations).
+- Bench: warszawa_2023 citywide (138 vars, 78 904 voters) + 3 seeded category GE rows (25% of projects, ≥12% budget each): python Phragmen (CBC) 300–323 s vs native highs 1.9 s (no-GE native 1.7 s), identical 64 selections (rechecked after witness-extension change). Synthetic 1000 cands / 3000 voters / 18 districts / 22 GE: native 0.83 s, ~375k checks, 0 MIP solves (shortcuts-off: ~3.2 ms per HiGHS solve). Witness *extension* (W + c checked on c's rows only; witnesses extended on `select`) was essential: without it 62 s (greedy repair per check).
+
+### From metric-07 (feat/metric-ejr-plus-strict, 2026-12-09)
+- Python `ejr_plus` cost bug fixed (costs from ALL constraints, last wins → `_pb_costs`). Native twin (`bindings/src/metrics/solved_instance.cpp` `candidate_costs[id] = ...` per constraint) has SAME bug → ~~fix in native EJR+ follow-up (bump bindings)~~ FIXED in fix/native-ejr-plus-cost (below). Invisible on generated LPs (every constraint uses `int(project.cost)`); repro: `test_ejr_plus_cost_from_pb_constraint_only` (tiny + `5*p2 <= 5`).
+
+### From native-ejr-plus-cost (fix/native-ejr-plus-cost, bindings 0.0.25, 2026-12-11)
+- `SolvedInstance` costs now = coefs of the unique PB constraint only (mirrors `_pb_costs`); no/ambiguous PB → no costs (budget error raised first anyway). `ejr_plus.cpp` "no cost" guard now unreachable, kept defensive. analyzers `[native]` extra → `muoblpbindings>=0.0.25`; solvers/analyzers/experiments relocked.
+- Tests: fixture `make_non_pb_coef_problem` (tiny, named voters, + `5*p2 <= 5`) added to `HANDCRAFTED_FACTORIES` + LP roundtrip parity; native `test_ejr_plus_cost_from_pb_constraint_only` (up_to_one 0, strict 1). On 0.0.24: 3 tests red (native 1 vs python 0). Roundtrip case passes even on 0.0.24 (LP read order `p2_cap`, `pb_constraint` → PB last wins) → in-memory cases are the real guard.
+- Real data (scratch config, EJR_PLUS + EJR_PLUS_NATIVE + EJR_PLUS_STRICT): independent-waw-krk 162 rows py == native, 43 nonzero, == stored EJR_PLUS; dedup-fixed 54 rows py == native (all 0). Goldens untouched.
+- Open: `EJR_PLUS_STRICT_NATIVE` not registered (binding already supports `up_to_one=False`) → separate task. bindings 0.0.25 NOT tagged/published.
+
+### From metric-08 (feat/metric-ejr-plus-up-to-best, 2026-12-11)
+- Max util includes unselected objective-only vars (orchestrator choice, not user-confirmed); they're still not checked as EJR projects → slight asymmetry. Negative coefs floored at 0 (pabulib init). No native twin.
+
+### From metric-09 (feat/metric-ejr-plus-degree, 2026-12-11)
+- Block-end eval (once per weighted voter) == expanded only if sat + cost ≥ 0 (degree ↓ in k). Negative utilities → expanded min would be at block start; not handled (no real data has negative coefs). No native twin.
+
+### From metric-10 (feat/metric-power-inequality, 2026-12-11)
+- Approver = key presence in objective → var w/ coef ≤ 0 still counts as approver (gets cost share). No real data has such coefs; revisit if negative utilities appear. No native twin.
+
+### From metric-11 (feat/metric-strong-ejr-plus, 2026-12-11)
+- Python only, verbatim algorithm (user: no perf work). independent-waw-krk warszawa_2023 citywide (78 904 voters, 138 vars) incl. LP read: STRONG_EJR_PLUS 16.5–24.1 s, _STRICT 18.7–26.9 s (EJR_PLUS ~2 s). GREEDY 19 vs EJR+ 12; MES/Phragmen 0 (= EJR+); strict == EJR_PLUS_STRICT (79/116/74). Native twin = follow-up.
+- Pabulib would ZeroDivisionError on u == 0 key whose x lost all utility; we skip u == 0 terms and use c's price when sat_map[x] <= 0. Neg coefs not handled (as 09/10).
+- Never-run in pabulib (`for e in elections` on tuples) → only cross-check (ast-extracted fn, `make_random_problem` 300 seeds, weights cleared, voters w/ 0 approvals dropped) as reference.
+
+### From cleanup-03 (feat/ejr-plus-strict-native, 2026-12-14)
+- `EJR_PLUS_STRICT_NATIVE` registered (`ejr_plus(instance, up_to_one=False)`, key `ejr_plus_strict`); no C++ change. cleanup-02 not merged yet → NOT in `EJR_FAMILY`; 02 must add it (its plan says so). RESOLVED in cleanup-02 (below).
+- Tests: `EXPECTED_EJR_PLUS_STRICT` (all handcrafted, = python `test_ejr_plus_strict` hand values); random/roundtrip/handle parity via `PYTHON_COUNTERPART`; e2e native parity row auto.
+- Pre-existing: analyzers README metric table lists only original 6 python metrics (no `EJR_PLUS_STRICT` etc.).
+
+### From cleanup-04 (fix/single-district-upper, 2026-12-14)
+- `pabutools_to_multi_objective_lp`: config constraint w/ sense LE whose var set == all project vars → `ValueError("constraint '<name>' covers all projects, duplicating the budget constraint; drop it or lower the budget instead")`. Checked after T31 name-collision check → multi-district DISTRICT/UPPER still gets collision msg. Fires on single-district DISTRICT/UPPER and any CATEGORY/UPPER covering every project (incl. multi-district). GE untouched. T31 note above marked resolved.
+- Var-set compare by name, same rule as `validate_pb_constraint` → exactly the rows that would have hit "too many PB constraint".
+- Tests: experiments 211→215 (+4 in `test_pabutools_to_molp.py`); red on old impl (2 raise tests). pyright 0; ruff check+format clean; `-m e2e` 2 passed, fixtures clean. Sample smoke (fresh results) EXACT frozen refs (APPROVAL 0.0033/219239/167; COST 0.0035/1.34763e11/0; COST_ORDINAL 0.0032/2.79444e11/0; bronowice 0.0666/4.35159e9/0).
+
+### From cleanup-08 (fix/mes-exponential-denominator, 2026-12-14)
+- `mes_exponential.py` denominator `remaining[c]` → `total_utility[c]` (Σw·u, as C++ `mes_utils.cpp`). Rule (max cost/ρ) unchanged (→ 07). Old: after a capped eval `remaining[c]` = eff < Σw·u → re-eval over-caps → eff underestimated, can go negative (c dead; if all remaining ≤ 0, outer loop ends) or fall through all supporters (c silently skipped); seeded sims also hit `ZeroDivisionError` (denominator → 0).
+- Repro (test `STALE_DENOMINATOR`, budget_init 1): A=6 {v1:5}, B=12 {v0:1, v2:5}, C=9 {v0:2}, budget 22. Round 2 B eff 2.4 (v2 capped), A wins; B re-eval old den 2.4 → eff −6.24 → old {A,C}, fixed {A,B}.
+- Tests: regression (direct + solver) + 60 seeded first-pass parity vs native `equal_shares_utils` (budget_init = B/(3W) → first pass budget B/W exact; native winners = prefix of MES-Exp winners). Pre-fix 9 red (2 + 7/60); post-fix 2000 seeds 0 diffs.
+- Golden: no MES_EXPONENTIAL rows (GREEDY/MES_UTILS/MES_ADD1) → unchanged; sample smoke MES_ADD1 only. No stored waw-krk MES_EXPONENTIAL results. Scratch impact (sample krakow_2024 18 districts + e2e mini 2, budget_init 1, COST/APPROVAL/COST_ORDINAL): 33/60 selection sets changed, 1 order-only.
+- Open: pruning `remaining[c] < best → break` assumes cached eff is an upper bound; false after budget top-up (eff can rise) → stale pruning skips candidates. Fixed-denominator sim, with vs without pruning: 80/3000 seeded sets differ. Not fixed (out of scope) → consider in 07 (same function).
+- Pre-existing: MES-Exp `FeasibilityChecker` (no GE) uses `lp.valid()` → needs unselected vars initialised to 0 (fixtures + `pabutools_to_molp` do; bare LP → nothing selected).
+
+### From metric-12 (feat/metric-comparative-ejr-plus, 2026-12-11)
+- 1 Metric `COMPARATIVE_EJR_PLUS`, keys `comparative_ejr_plus` + `comparative_ejr_plus_ts_below_share` (= pabulib `strong_ejr_failures_up_to_one`, renamed). Python only.
+- `_ejr_timestamp` = pabulib batch rounds, pure python (user; numpy rejected); only voters w/ changed price repriced. Lazy heap removed (10^8 stale entries).
+- pabulib party-list expected 0/81/52 wrong → 0/93 + [4,2,4]=56. Cross-check vs pabulib 500 seeds, 0 mismatch.
+- Perf: waw 2023 citywide 46–91 s per big project, est. ~1 h total → native twin worthwhile (not planned yet).
+
+### Flagged for later (cleanup triage, 2026-12-14)
+- D14: `wheels.yml` never run w/ HiGHS FetchContent (bindings ≥0.0.24) → run `workflow_dispatch` dry run once user tags; not before.
+- D18: Gurobi size-limit error `10010` path (`bindings/src/feasibility/gurobi_backend.cpp` `kErrorSizeLimit`) untested (needs full license); no per-MIP time limit in native Phragmen (timeLimit only checked between iterations).
+
+### From cleanup-02 (feat/analyzers-input-guards, 2026-12-14)
+- `get_metrics` guards, in order, before native handle build: `_require_values` (varValue None → `ValueError("Variable {name} has no value (varValue is None)")`, = native msg; traversal = native: `variables()` w/o `__dummy`, then objective-only vars) → `_require_nonnegative_utilities` (coef < 0 → `ValueError("Objective {name|#i (unnamed)} has negative coefficient for {var}")`, vars sorted; constants NOT checked, user) → `_warn_if_cost_utility`. Direct metric fn calls unguarded (documented). Neg-coef notes in metric-08..11 above now unreachable via `get_metrics`.
+- Cost warning: only if metrics ∩ `EJR_FAMILY` (metrics.py); one fixed-text `RuntimeWarning` per call, `stacklevel=3` (caller of `get_metrics`); no PB (`PulpSolverError`) → skip. Rule `_is_cost_scaled`: ≥1 nonzero coef and every nonzero coef = k · PB cost, k int ≥ 1 (`isclose` rel 1e-9; var w/o positive PB cost → no). Any objective suffices. Real data (in-memory + LP roundtrip): COST / COST_ORDINAL / COST_CUMULATIVE 100% objectives, APPROVAL / ORDINAL / CUMULATIVE 0%. Theoretical false positive: voter whose every coef is a multiple of its cost (e.g. approves only cost-1 projects).
+- `Metric.EJR_PLUS_STRICT_NATIVE` (cleanup-03, #95) added to `EJR_FAMILY` + `test_ejr_family_members` on rebase (done); cleanup-03 note above resolved. `test_handcrafted_ejr_plus_strict_absolute_values` routed via `_unguarded` too.
+- Tests: handcrafted native parity / absolute-value tests now call strategies directly (`_unguarded`): `make_float_constant_problem` has neg coefs → `get_metrics` rejects it (tested). Analyzers pytest emits ~14 deduped cost warnings (fixtures use coef == cost); no `filterwarnings`.
+- Analyzer warnings come from `Pool` workers → raw stderr, not logged / not in metrics.json; default filter dedups same text+location per worker process. Sample smoke: refs EXACT; 3 rows detected (COST, COST_ORDINAL ×2; APPROVAL none), 2 printed (dedup, 3 workers).
+- Guard cost: warszawa_2023 citywide (88k voters) ~1 s.
+
+### From cleanup-00/01 (fix/mes-utils, bindings 0.0.26, 2026-12-14)
+- Fix: `mes_utils.cpp` `remaining` (previous eff vote count) double, init without cast; `break_ties` cost → total utility → `ranges::min` name (user E2: keep cost/utility filters, not pabutools name-only); dead commented-out throw dropped. `mes_add1.cpp` `Utility = long long` alias kept: only per-voter int utilities, no truncation.
+- `equal_shares_utils` is shared: MES_UTILS, MES_ADD1 (`mes_add1.cpp`) and MES_CONSTRAINT (`mes_constrains.py`) all change.
+- Impact study (cleanup-00, scratch, variants old/T/N/T+N, MES_UTILS): golden + independent-waw-krk (54 sources × AUTO utility (COST waw / COST_ORDINAL krk) + extra APPROVAL × dedup/full = 216) → 0 selections changed in every variant, 54/54 per utility == pabutools (u·cost mapping), dedup == full. Instrumented old: warszawa APPROVAL truncation reorders 239/1071 rounds, early break skips in 38, never a better/tied candidate; COST/COST_ORDINAL 0 (eff counts huge). Random 3000 (weighted + expanded, small ints, cost utilities, forced exact twins): T alone 0 changes; N changes twin picks (FR 244/600, FS 252/600 sets); T+N vs N differs in 10 FS (truncation skipped exact-tie twins). Runtime delta noise (waw-krk 216 calls: old 20.2 s, T+N 19.7 s).
+- Truncation repro (in `solvers/tests/test_mes_utility.py`): voters v0 {c:3, a:1}, v1 {c:1, a:2, b:4}, costs a 9 / b 2 / c 12, budget 14 → fixed {b, c} (== pabutools), 0.0.25 {a, b} (round 2: c's eff 2.4 stored as 2 < a's 2.25 → break). Deterministic (distinct truncated keys). 211/3M tiny random seeds differ old vs T.
+- Weighted ≠ expanded on exact ties (fix-mes-weights claim) NOT reproduced: `best_candidates` order comes from candidate-keyed `remaining`, same keys in both forms → 0/600 twin pairs differ even on 0.0.25. N value = platform/hash-order independence + pabutools closeness. Only w≠e left: 2/1500 random pairs, float rounding (all variants).
+- Golden unchanged (e2e passes, no regen). Sample smoke refs EXACT; MES_ADD1 krakow_2024 APPROVAL rank positions 139/140 swap (exact tie, `V_BO.D10.14_24` now before `V_BO.D9.28_24`), same selected set.
+- Native vs pabutools: native maximises eff = cost/ρ ⇒ == pabutools `Additive_Cardinal_Sat` on sat = u·cost (exact-rational port 3000/3000), not sat = u → investigation cleanup-06 (semantics unchanged here). Remaining diffs vs pabutools: tie rule (cost/utility filters) and float vs exact rationals.
+- Scratch (not committed): `/private/tmp/claude-501/s/084302970763/scratchpad/cleanup-00/` (scripts, results, variant wheels).
+
+### From cleanup-05 (feat/aggregator-new-metrics, 2026-12-14)
+- Aggregator: `METRIC_DISPLAY_MAP` dict → `METRIC_SERIES` list of `MetricSeries(metric: Metric, val_key, label, normalize=False)` (multi-key: COMPARATIVE → 2 series); label constants `SUM_OBJECTIVES_LABEL` / `TOTAL_COST_LABEL` / `ZOOMED_COST_LABEL`; normalization = loop over `normalize=True` (only SUM_OBJECTIVES, TOTAL_COST; user S2: counts have baseline 0 → inf/NaN). Not plotted: native twins, CONSTRAINTS, INSTANCE_SIZE. `None` values (EJR_PLUS_DEGREE) skipped as before (pydantic `exclude_none` keeps `null` inside metric dicts).
+- Plots: `col_wrap=2`, `col_order` = series order in both modes (city mode was alphabetical); bucket legend anchored right under the grid (fixed `bottom=0.18` left a big gap on tall grids). Pre-existing `MatplotlibDeprecationWarning` (float bbox in `savefig`, matplotlib 3.10) untouched.
+- Left as is (user S5): city/bucket mode average across utilities (hue = Solver only), e.g. sample city plot `Krakow` EJR Plus = mean(167, 0, 0) = 55.7.
+- Sample config 5 → 18 metrics: + 10 new python (all but STRONG_EJR_PLUS(+_STRICT), COMPARATIVE_EJR_PLUS, user S1) + 3 native twins (S3). `test_models.py` count 5 → 18; sample README metric list (was stale) + JSON example + aggregator note.
+- Frozen refs (MES_ADD1, pre-0.0.27 rule; refreshed in cleanup-07 entry): old EXACT (APPROVAL 0.0033/219239/167; COST 0.0035/1.34763e11/0; COST_ORDINAL 0.0032/2.79444e11/0; bronowice 0.0666/4.35159e9/0). New, order krakow APPROVAL / COST / COST_ORDINAL / bronowice COST_ORDINAL (table rounding as printed by `analyze.sh`):
+  - AVG_SATISFACTION 3.36767 / 2.07006e+06 / 4.29247e+06 / 1.18831e+06
+  - AVG_SCORE_SATISFACTION 4.72001e-05 / 3.33019 / 6.71321 / 3.07837
+  - AVG_CUMULATIVE_SATISFACTION 0.561279 / 0.570601 / 0.57514 / 0.446002
+  - AVG_CUMULATIVE_SCORE_SATISFACTION 0.662269 / 0.555032 / 0.559435 / 0.513062
+  - AVG_COST 184448 / 191529 / 189122 / 247332
+  - BUDGET_EXHAUSTION 0.994414 / 0.990954 / 0.999057 / 0.989237
+  - EJR_PLUS_STRICT 442 / 277 / 263 / 10; EJR_PLUS_UP_TO_BEST 442 / 0 / 0 / 0
+  - EJR_PLUS_DEGREE 0.14877 / 1.73532 / 3.78227 / 2.92932
+  - POWER_INEQUALITY 0.161637 / 0.165417 / 0.163458 / 0.24336
+  - natives == python bit-identical (EXCLUSION_RATIO, EJR_PLUS, EJR_PLUS_STRICT).
+- Reference only (not in sample config): STRONG_EJR_PLUS 2 / 0 / 0 / 0, STRONG_EJR_PLUS_STRICT 273 / 277 / 263 / 10; COMPARATIVE_EJR_PLUS bronowice 0 / 0 (ts_below_share), citywide not run (est. ~7.7 h per problem: 690 `_ejr_timestamp` calls × ~40 s, 65 101 voters, machine loaded). Note APPROVAL STRONG_EJR_PLUS_STRICT 273 ≠ EJR_PLUS_STRICT 442 (metric-11 saw equality on waw) and STRONG 2 < EJR+ 167: pabulib strong EJR+ is a cost-sharing notion, not an EJR+ superset; not investigated.
+- Runtime (machine shared w/ other sessions, load 7–25, noisy): `analyze.sh` 22 s → 47 s (3 workers); with STRONG ×2 it was 279 s. Per citywide problem, single process: EJR_PLUS / _UP_TO_BEST / _DEGREE 7–14 s each, EJR_PLUS_STRICT 0.2–5 s, STRONG_EJR_PLUS 113–133 s, _STRICT 130–155 s, natives ~0.2 s, rest ≤ 0.4 s; bronowice all < 0.2 s except COMPARATIVE 2–5 s.
+- Side finding (not investigated): CONSTRAINTS `invalid_count` 1 on all 3 krakow citywide rows (bronowice 0); CONSTRAINTS not in sample config.
+- Tests (+9): completeness vs `Metric`, val_keys == real `get_metrics` output keys (tiny approval problem, no cost warning), new metrics city + bucket, multi-key → 2 series, None skipped (not averaged w/ 0), only marked metrics normalized, col_order = series order. Mutation-checked: None-skip and normalize flag.
+- Verify GREEN: experiments 215 → 224 pytest; `-m e2e` 2 (golden unchanged); pyright 0; ruff check + format (analyzers venv) clean. Sample smoke from fresh `results/`: run 118 s, analyze 47 s, refs EXACT; city + bucket (bucket 50, baseline MES_ADD1) PNGs checked visually.
+
+### From cleanup-06 (investigation, report only, 2026-12-14)
+- Native MES (C++ port of equalshares.net approval code, `cost/ρ` kept when generalised to utilities) maximised cost/ρ ≡ pabutools `Additive_Cardinal_Sat` on sat = u·cost: APPROVAL behaved as `Cost_Sat`, COST as cost². Literature (PPS 2021) + pabutools: min ρ, sat = u. Meeting notes: "utility = objective coefficient" → not intended. All MES users shared the rule (native UTILS/ADD1/CONSTRAINT + python MES_EXPONENTIAL copy).
+- Impact of min ρ (scratch): golden no set change; sample MES_ADD1 refs change (APPROVAL/COST/COST_ORDINAL); waw COST MES_ADD1 35/35 changed. Side finding: MES_EXPONENTIAL denominator bug → cleanup-08. User: switch all MES to min ρ, no legacy option → cleanup-07. Details: `archive/cleanup-06-mes-utils-semantics-plan.md` (Results).
+
+### From cleanup-07 (fix/mes-min-rho, bindings 0.0.27, 2026-12-14)
+- `equal_shares_utils` (`mes_utils.cpp`; MES_UTILS, MES_ADD1, MES_CONSTRAINT) + python `mes_exponential.py`: select min ρ (price per unit of utility, sat = objective coef); cache `min_rho` = ρ lower bound (init cost/TU, budgets only shrink); payment ρ·u. Candidates need cost > 0 and TU > 0 (was: non-empty supporters; TU 0 gave NaN payments). Tie rule kept (cost → TU → name); MES_EXPONENTIAL final tie now smallest name too (was first in scan order). Utility → sat table: `mes_utils.cpp` doc comment + solvers README "Method of Equal Shares".
+- MES_EXPONENTIAL pruning (cleanup-08 open item): cached ρ reset to cost/TU after each budget top-up (top-up lowers ρ → stale bound broke the scan before cheaper candidates). Repro `STALE_PRUNING` (A 4 / B 11 / C 5 / D 13, budget 17, budget_init 1): stale {A, C}, fixed {A, B}.
+- Tests (solvers 2325 passed): `tests/mes_reference.py` exact-rational min-ρ port (MES, ADD1, MES-Exp; no pruning), cross-checked once vs pabutools 1.2.2 sat = u (1000/1000 tie-free random, scratch). Seeded parity native == port (100 tie-free + 100 exact-twin, ordered), ADD1 40, MES-Exp 100 (ordered). Fixture/repro values re-derived via port (truncation repro now {a, b}: a ρ-lower-bound cache cannot be hurt by truncation, test pins result; twin name tie + cheaper-first tie still exercised). Red on 0.0.26 base: 150 failures (fixtures, repro, ties, parity, MES-Exp); min ρ without pruning reset: handcrafted 2 + seeded 7/100 red.
+- Scratch: new COST on approval data == pabutools `Cost_Sat`: warszawa 2023+2024 approval files 35/35 (krakow ordinal skipped). Installed 0.0.27 == scratch variant used for impact (MES_UTILS ordered, cleanup-00 waw-krk dedup + golden pkls 110/110).
+- MES_CONSTRAINT impact (scratch, 0.0.26 vs 0.0.27, dedup, AUTO utility; `max_iterations` 200):
+
+| setup | inst | sets changed | Σ\|symdiff\| | Σ selected | Σ iterations | hit 200 | feasible at end | solve s |
+|---|---|---|---|---|---|---|---|---|
+| krakow 2023 files, CATEGORY * LOWER `category_vote_share` | 19 | 6 | 14 | 237→239 | 420→222 | 2→1 | 17→18 | 0.8→0.6 |
+| warszawa 2023/24 files, same | 35 | 35 | 369 | 807→1052 | 234→234 | 1→1 | 34→34 | 58.1→43.2 |
+| krakow_2023 dir, DISTRICT * LOWER `district_budget_minus_max` | 1 | 1 | 80 | 222→204 | 200→200 | 1→1 | 0→0 (4→6 violated) | 64.6→69.8 |
+| krakow_2024 dir (sample input), same | 1 | 1 | 117 | 222→203 | 200→200 | 1→1 | 0→0 (6→14 violated) | 100.8→133.5 |
+
+  Category LBs mostly feasible at iteration 1 (→ same as MES_UTILS impact). District LBs never reached feasibility in either version (cost scaling `int(cost·ratio)` of violated districts; pre-existing); min ρ leaves more violated districts and spends less (68.2→59.6 %, 59.3→48.3 %). warszawa_2023 dir dropped (>15 min/variant). Category-file timings from 4 concurrent jobs (noisy). Scripts/results: `/private/tmp/claude-501/s/084302970763/scratchpad/cleanup-07/`.
+- e2e golden unchanged (no regen). Sample smoke new frozen refs (== cleanup-06 prediction): APPROVAL 0.0046/228198/101, COST 0.0033/1.34468e11/0, COST_ORDINAL 0.0032/2.79233e11/0, bronowice 0.0666/4.35159e9/0 (unchanged).
+- Stale: stored `independent-waw-krk*` MES results (MES_ADD1 etc.) computed with the old rule; not rerun (C12).
+- New-metric sample refs refreshed under min ρ (rebase onto cleanup-05 #100, 0.0.27, fresh `results/`, cleanup-05 config; supersede cleanup-05's values), order krakow APPROVAL / COST / COST_ORDINAL / bronowice COST_ORDINAL:
+  - AVG_SATISFACTION 3.50529 / 2.06552e+06 / 4.28922e+06 / 1.18831e+06
+  - AVG_SCORE_SATISFACTION 5.05616e-05 / 3.36767 / 6.74071 / 3.07837
+  - AVG_CUMULATIVE_SATISFACTION 0.584215 / 0.56967 / 0.574404 / 0.446002
+  - AVG_CUMULATIVE_SCORE_SATISFACTION 0.758381 / 0.561279 / 0.561726 / 0.513062
+  - AVG_COST 144970 / 184448 / 182535 / 247332
+  - BUDGET_EXHAUSTION 0.989577 / 0.994414 / 0.999972 / 0.989237
+  - EJR_PLUS_STRICT 376 / 266 / 260 / 10; EJR_PLUS_UP_TO_BEST 376 / 0 / 0 / 0
+  - EJR_PLUS_DEGREE 0.453472 / 1.73699 / 3.79334 / 2.92932
+  - POWER_INEQUALITY 0.177329 / 0.161637 / 0.163585 / 0.24336
+  - natives == python; bronowice unchanged. COST row's AVG_SCORE_SATISFACTION / AVG_COST / BUDGET_EXHAUSTION / POWER_INEQUALITY == old-rule APPROVAL values (old APPROVAL ≡ new COST selection, cleanup-06).
+
+### From native-01 (feat/native-ejr-plus-up-to-best, 2026-12-15)
+- `EJR_PLUS_UP_TO_BEST_NATIVE` = `metrics.ejr_plus_up_to_best(instance)` (separate fn, user Q1), bindings 0.0.28 (NOT tagged). C++: `is_selected` (metrics.hpp, for 02–04), `ejr_plus.cpp` internal `ejr_plus_failures(instance, budget, sat, up_to_one)` shared by `ejr_plus` / `ejr_plus_up_to_best`; sat = `voter_value + max(0.0, unselected coefs)` (std::max first-wins = python `max`). `muoblpbindings/metrics.py` re-export list must get every new fn (bindings README "Adding new metric" step 5; easy to miss).
+- Rebuild gotcha (now in bindings README): `poetry install` reinstalls bindings only on version change → after C++ edits w/o bump use `poetry run pip install --force-reinstall --no-deps ../bindings` (analyzers + experiments envs). solvers/experiments envs were still on bindings 0.0.25 before this PR (not reinstalled after 0.0.26/27 bumps).
+- Mutation: max → sum: unit red (random parity + max_not_sum), e2e green (mini fixture can't tell). Drop `!is_selected`: only new `test_ejr_plus_up_to_best_selected_objective_only_var_not_in_max` red; random/handcrafted/e2e green (approval-like or sat ≫ threshold → selected coef in max never flips a check). Fixed in PR: new `make_random_sparse_problem` (mixed selection, 1–3 approvals, budget = Σ costs) + `test_parity_random_sparse` over all `PYTHON_COUNTERPART` → filter mutation red (15/200 seeds differ; old generator 0/200). `make_random_problem` unchanged. Left: e2e mini fixture can't tell either mutation (needs new fixture + goldens).
+- Real data (scratch `/private/tmp/claude-501/s/913800270916/scratchpad/native-01/`): independent-waw-krk 162 rows py == native, 16 nonzero. Timings (sequential, get_metrics incl. guards; native incl. handle build): citywide python 1.7–2.7 s vs native 0.09–0.24 s; total 16.2 s vs 2.9 s. Index's "7–14 s" overstated vs this run.
+
+### From native-02 (feat/native-ejr-plus-degree, 2026-12-15)
+- `EJR_PLUS_DEGREE_NATIVE` = `metrics.ejr_plus_degree(instance)` → `float | None` (`std::optional<double>`), bindings 0.0.29 (NOT tagged). D1 (user): `checked_budget`, `voter_values`, `Approver` + `sorted_approvers(instance, sat)` moved from `ejr_plus.cpp` anon ns to `metrics.hpp` (defs stay in `ejr_plus.cpp`) for 03/04; `ejr_plus_failures` uses them, no behaviour change. D2 (user): pre-existing native divergences (varValue None, weight error order) kept.
+- Missing-PB-cost guard (`Variable {name} has no PB cost`, name-sorted first) mirrored but unreachable natively (snapshot costs = PB coefs over all problem candidates) → untested.
+- Handcrafted expected values written as python-op-order expressions → exact `==` (all_excluded 0.6000000000000001, none_excluded 0.9000000000000001, multi_constraint 1.2000000000000002).
+- Mutation: `total_weight` → `voters.size()`: unit red (9: weighted handcrafted / random / roundtrip), e2e green (no weighted voters in fixture). `<` → `>` in min: unit (14) + e2e native parity red. Reverted, rebuilt, green.
+- Real data (scratch `/private/tmp/claude-501/s/648234559429/scratchpad/native-02/`): independent-waw-krk 162 rows py == native, 0 None, 43 < 1. Timings (sequential, get_metrics incl. guards; native incl. handle build): citywide python 1.5–2.6 s vs native 0.09–0.23 s; total 14.3 s vs 2.8 s. Index's "7–14 s" overstated vs this run (as 01).
+- Sample smoke: frozen refs exact; native degree == python exact (JSON): 0.45347225968471755 / 1.7369881214029166 / 3.793338915499125 / 2.929323178959588. Fixed stale bindings README "per-var cost = last write wins" (costs = PB coefs).
+
+### From native-03 (feat/native-strong-ejr-plus, 2026-12-15)
+- `STRONG_EJR_PLUS_NATIVE` / `STRONG_EJR_PLUS_STRICT_NATIVE` = `metrics.strong_ejr_plus(instance, up_to_one)` → int, bindings 0.0.30 (NOT tagged). Shared for 04 in `metrics.hpp`: `filtered_terms` (`UtilityTerm`, `CandidateTerm`, `FilteredTerms`), `PythonSum`.
+- Python ≥ 3.12 `sum()` of floats = Neumaier compensated summation (CPython op order mirrored in `PythonSum`, verified == builtin `sum` on 1M random lists incl. ±0 / ±inf / subnormals). Naive `+=` gave native 0 vs python 1 on `test_strong_ejr_plus_pay_is_compensated_sum`. Random int parity never hits it.
+- Latent pre-existing divergence (NOT fixed, all natives): `SolvedInstance.total_weight` = naive sum, python `_voter_count` = `sum()` → weights 0.1/0.2/0.3 give 0.6000000000000001 vs 0.6. Real weights = integer counts → no impact; fix = `PythonSum` in `solved_instance.cpp` (mind CPython int-in-float-path semantics for mixed int/float weights).
+- Q2 (user): handcrafted parity error-aware (`Raises(msg)` sentinel in `_unguarded`): objective_only factory → both raise `Selected variable p3 has no PB cost`. Empty objectives: python `ZeroDivisionError`, native `ValueError` (as exclusion_ratio). Check order: budget → selected w/o cost → unselected w/o cost (unreachable, untested) → no objectives.
+- Moved `_strong_ejr_problem` / `_party_list_problem` → `tests/fixtures/problem_factories.py` (`make_strong_ejr_problem`, `make_party_list_problem`).
+- e2e: `STRONG_EJR_PLUS` (up_to_one) 0 on all 6 mini rows (strict 3–6) → exempted from the all-zero guard (`ALL_ZERO_ON_FIXTURE`).
+- Mutation: `>` → `>=` threshold: unit red (compensated-sum test), e2e green. c's share in strict: unit red (weighted == expanded seed 15) + e2e red. c appended instead of spliced at objective pos: unit red (`..._candidate_share_at_objective_position`, magnitudes ~1e16 to make order matter under Neumaier), e2e green. Reverted, rebuilt, green.
+- Real data (scratch `/private/tmp/claude-501/s/624809132199/scratchpad/native-03/`): independent-waw-krk 162 rows py == native (both), 42 nonzero up_to_one, 162 nonzero strict; waw 2023 citywide GREEDY/MES_ADD1/PHRAGMEN 19/0/0, strict 116/79/74 (== metric-11 numbers). Timings (sequential, get_metrics incl. guards, both metrics together; native incl. handle build): citywide python 22.6–50.6 s vs native 0.46–1.03 s; total 303.2 s vs 7.9 s.
+- Sample smoke (2:08): frozen refs exact; up-to-best / degree native refs unchanged. STRONG native 0/0/0/0, strict 260/266/260/10 == python (scratch, bindings 0.0.30; old cleanup-05 refs 2/0/0/0, 273/277/263/10 were pre-min-ρ). Python on krakow citywide (both metrics): APPROVAL 113.8 s, COST 162.2 s, COST_ORDINAL 155.7 s vs native 1.8 / 2.7 / 2.3 s.
+
+### From native-04 (feat/native-comparative-ejr-plus, 2026-12-15)
+- `COMPARATIVE_EJR_PLUS_NATIVE` = `metrics.comparative_ejr_plus(instance)` → `(failures, ts_below_share)`, python wrapper builds the 2-key dict; bindings 0.0.31 (NOT tagged). `throw_first_missing` moved to `metrics.hpp` (shared w/ strong). Q1 no `_ejr_timestamps` debug binding; Q3 no threads (gate not hit).
+- Mutation: `>=` → `>` drop rule and last-max tie-break (instead of first) both SURVIVED the initial suite (ts value identical, only drop round / float subtraction order differs). Random search vs python mutants (scratch `mutants.py`) found ulp-level ts flips at count ties → `test_comparative_ejr_plus_drop_rule_is_ge` (1 vs 2), `..._max_tie_first_in_voter_order` (8 vs 7); both mutants now unit red. e2e green under both: `COMPARATIVE_EJR_PLUS` 0/0 on all 6 mini rows → added to `ALL_ZERO_ON_FIXTURE`.
+- Real data (scratch `/private/tmp/claude-501/s/048640002930/scratchpad/native-04/`): independent-waw-krk 156 non-citywide rows py == native (106 nonzero failures, 40 nonzero below-share), python 3672 s vs native 121 s. Citywide python == native: krakow 2023 COST_ORDINAL GREEDY/MES_ADD1/PHRAGMEN 203/9, 7/0, 7/0 (python 121–354 s vs native 2.7–8.8 s); waw 2023 COST GREEDY 590/19 (python 4952 s vs native 180 s). Native citywide (sequential, get_metrics incl. handle build): krakow 2023 2.7–5.7 s, waw 2023 181–347 s (78 904 voters: rounds × O(active) scans; < Q3 10 min gate, threads/heap only if needed later); all 162 rows 993 s.
+- Sample (user: add despite borderline gate): krakow 2024 citywide native APPROVAL 90 s, COST 140 s, COST_ORDINAL 139 s; refs 189/0, 5198/0, 4575/0, bronowice 0/0 (== python). Smoke 7:53 wall (was 2:08; a python citywide parity job ran concurrently). Frozen refs + other native refs exact.
+
+### From pre-release (chore/pre-release, 2026-12-16)
+- Pre-main review of leftovers + indexes. Fixed: analyzers README metric table (+13 python rows, pabulib credit); solvers 0.0.15 → 0.0.16, bindings floor `>=0.0.24` → `>=0.0.31` (user; MES min ρ lives in bindings ≥0.0.27); analyzers 0.0.1 → 0.0.2, solvers floor `>=0.0.16`; test.yml stale `feat/roadmap-base-branch` push trigger dropped. Locks: version strings + content-hash only. METADATA checked (`poetry build`): floors ok, no `file://`.
+- D14: wheels.yml `workflow_dispatch` dry run on base (run 49743658885, upload gated on tag → skipped): sdist, linux, macos green; windows still running at PR time (user: don't wait) → check before tagging bindings@0.0.31.
+- Kept (user): GH issues untouched (D15, #30 "Adapt metrics to weights" now done by metric-00); core 1.0.6 not bumped.
+- Release: tag on main merge commit (not base commits): bindings@0.0.31 → solvers@0.0.16 (rc first) → analyzers@0.0.2.

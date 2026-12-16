@@ -94,14 +94,14 @@ def update_local_scalings(
     for candidate in remaining:
         scaling_for_c = 0
         sum_money = sum([
-            weights[v] * (timestamp - m_spent[v])
+            weights[v] * max(timestamp - m_spent[v], 0)
             for v, _ in sorted_utils[candidate]
         ])
         for voter, utility in sorted_utils[candidate]:
             alpha = sum_money / candidates[candidate]
             scaling_for_c = max(alpha * utility, scaling_for_c)
             local_scalings[voter] = max(local_scalings[voter], scaling_for_c)
-            sum_money -= weights[voter] * (timestamp - m_spent[voter])
+            sum_money -= weights[voter] * max(timestamp - m_spent[voter], 0)
 
 
 def compute_local_cap(timestamp, m_spent, ut, local_scaling, kappa, eps=1e-6):
@@ -163,9 +163,9 @@ def phragmen_cardinal(
     timestamp_low = 0
     timestamp_high = timestamp_low + timestamp_step
     rank = []
-    remaining = set([
-        candidate for candidate in profile.keys() if candidate not in rank
-    ])
+    # dict as ordered set: deterministic tie-break (profile order), not
+    # PYTHONHASHSEED-dependent set order; native PhragmenNative mirrors it
+    remaining: dict[CandidateId, None] = dict.fromkeys(profile)
 
     local_caps: dict[CandidateId, dict[VoterId, float]] = {
         candidate: {voter: 0 for voter in profile[candidate].keys()}
@@ -266,23 +266,23 @@ def phragmen_cardinal(
 
         for candidate in remaining:
             if bos_version:
+                # eps-filtered `profile`: same keys as `local_caps`
+                utilities = profile[candidate]
                 supporters_sorted = sorted(
-                    list(election["profile"][candidate].keys()),
+                    utilities,
                     key=lambda voter: (
                         local_caps[candidate][voter]
-                        / (
-                            weights[voter]
-                            * election["profile"][candidate][voter]
-                        )
+                        / (weights[voter] * utilities[voter])
                     ),
                 )
-                total_utility = sum(
-                    weights[v] * u
-                    for v, u in election["profile"][candidate].items()
+                candidate_utility = sum(
+                    weights[v] * u for v, u in utilities.items()
                 )
+                total_utility = candidate_utility
                 money_used = 0
                 last_rho = 0
                 new_ratio = float("inf")
+                new_rho = float("inf")
                 new_alpha = 0
                 for voter in supporters_sorted:
                     alpha = min(
@@ -292,10 +292,7 @@ def phragmen_cardinal(
                             + total_utility
                             * (
                                 local_caps[candidate][voter]
-                                / (
-                                    weights[voter]
-                                    * election["profile"][candidate][voter]
-                                )
+                                / (weights[voter] * utilities[voter])
                             )
                         )
                         / election["candidates"][candidate],
@@ -311,33 +308,22 @@ def phragmen_cardinal(
                             new_ratio = rho / alpha
                             new_rho = rho
                             new_alpha = alpha
-                    total_utility -= (
-                        weights[voter] * election["profile"][candidate][voter]
-                    )
+                    total_utility -= weights[voter] * utilities[voter]
                     money_used += local_caps[candidate][voter]
                     last_rho = local_caps[candidate][voter] / (
-                        weights[voter] * election["profile"][candidate][voter]
+                        weights[voter] * utilities[voter]
                     )
-                if new_ratio < lowest_ratio:
+                if new_ratio == float("inf"):
+                    continue  # no rho found: unaffordable at this timestamp
+                # ties on ratio -> higher total weighted utility
+                if new_ratio < lowest_ratio or (
+                    new_ratio == lowest_ratio and candidate_utility > best_util
+                ):
                     lowest_ratio = new_ratio
                     lowest_rho = new_rho
                     next_candidate = candidate
                     best_alpha = new_alpha
-                    # TODO: check best_util calculation
-                    best_util = sum(
-                        weights[v] * u
-                        for v, u in election["profile"][candidate].items()
-                    )
-                elif new_ratio == lowest_ratio:
-                    total_utility = sum(
-                        weights[v] * u
-                        for v, u in election["profile"][candidate].items()
-                    )
-                    if total_utility > best_util:
-                        next_candidate = candidate
-                        best_util = total_utility
-                        lowest_rho = new_rho
-                        best_alpha = new_alpha
+                    best_util = candidate_utility
             elif sum(local_caps[candidate].values()) >= election["candidates"][
                 candidate
             ] * (1 - eps):
@@ -375,7 +361,7 @@ def phragmen_cardinal(
         variables: dict[CandidateId, LpVariable] = lp.variablesDict()
         rank.append(next_candidate)
         variables[next_candidate].setInitialValue(1)
-        remaining.remove(next_candidate)
+        del remaining[next_candidate]
 
         candidates_to_remove = []
         for candidate in remaining:
@@ -386,7 +372,7 @@ def phragmen_cardinal(
             candidate_variable.setInitialValue(0)
 
         for candidate in candidates_to_remove:
-            remaining.remove(candidate)
+            del remaining[candidate]
 
         if increasing_scalings:
             for voter in global_scalings.keys():
