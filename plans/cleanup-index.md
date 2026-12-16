@@ -88,12 +88,12 @@ Housekeeping (local):
    not kept.
 
 Next (user decisions):
-- D13 release after base→main: bindings 0.0.27 (0.0.21–0.0.27 never
-  tagged) → solvers 0.0.16 → analyzers 0.0.2 → optional core 1.0.6.
-- D14 `wheels.yml` never run w/ HiGHS FetchContent → first tag = first
-  run (user tags first).
-- Native twins, esp. STRONG_EJR_PLUS (~2 min) and COMPARATIVE_EJR_PLUS
-  (~8 h per krakow citywide, python).
+- D13 release after base→main (versions bumped in chore/pre-release):
+  tag on main merge commit bindings@0.0.31 (0.0.21–0.0.31 never tagged)
+  → solvers@0.0.16 (bindings floor 0.0.31) → analyzers@0.0.2 (solvers
+  floor 0.0.16) → optional core 1.0.6.
+- D14 `wheels.yml` HiGHS: dry run via `workflow_dispatch` (chore/pre-release).
+- Native twins: done (`native-metrics-index.md`).
 
 Unowned findings:
 - Stored `independent-waw-krk*` MES + PHRAGMEN results stale (pre MES

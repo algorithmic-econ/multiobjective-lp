@@ -58,7 +58,7 @@ url = "../bindings"
 
 [[package]]
 name = "muoblpsolvers"
-version = "0.0.15"
+version = "0.0.16"
 description = "Solvers for multi objective linear programming"
 optional = false
 python-versions = ">=3.13"
@@ -68,7 +68,7 @@ develop = true
 
 [package.dependencies]
 muoblp = ">=1.0.5,<2.0"
-muoblpbindings = ">=0.0.24,<0.1"
+muoblpbindings = ">=0.0.31,<0.1"
 pulp = "3.3.2"
 
 [package.source]
@@ -243,4 +243,4 @@ native = ["muoblpbindings"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.13"
-content-hash = "2e7d4cf3a29306bf0a9795e8c5a76682738c8cb3ca740362a02f52bc0b1698fd"
+content-hash = "3cb89d32bf5e449f2196eb6023f302a04fd35f1246a14c333e2f562ba7c7229a"
